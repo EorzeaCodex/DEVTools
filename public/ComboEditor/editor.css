@@ -1,0 +1,45 @@
+.step { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+details summary { color: var(--accent); }
+h3.group { margin: 16px 0 6px; font-size: 14px; color: var(--accent); }
+input:not([type=checkbox]), textarea, label select, #add { width: 100%; }
+textarea { min-height: 90px; resize: vertical; }
+label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 10px 0; color: var(--muted); font-size: 13px; }
+label :is(input,textarea,select) { font-size: 14px; color: #edf2ff; }
+label.check { display: flex; align-items: center; gap: 7px; }
+input[type=checkbox] { accent-color: var(--accent); }
+.columns { display: grid; grid-template-columns: minmax(245px, 28%) minmax(0, 1fr); gap: 16px; align-items: start; }
+#status:not(.error), .hint, #filename, small { color: var(--muted); }
+.page-head { margin-bottom: 12px; }
+#status { min-height: 22px; margin-bottom: 14px; }
+#blocks { display: grid; grid-template-columns: minmax(0,1fr); gap: 7px; margin: 14px 0 20px; }
+#blocks button, .skill { text-align: left; display: flex; gap: 10px; align-items: center; overflow-wrap: anywhere; }
+#blocks button[aria-pressed=true] { box-shadow: inset 3px 0 var(--accent); }
+.card small, dialog small { display: block; font-size: 12px; font-weight: normal; }
+#blocks img, .skill img { width: 36px; height: 36px; border-radius: 7px; background: var(--line); flex: none; }
+.card details { margin: 12px 0; border-top: 1px solid var(--line); padding-top: 12px; }
+#editor { margin-top: 12px; }
+.bar + .hint { margin-top: 10px; }
+.slot { border: 1px solid var(--line); border-radius: 10px; background: var(--field); padding: 8px; margin-top: 7px; }
+.dev .step .skill { background: transparent; padding: 4px; border-color: transparent; flex: 1 1 180px; }
+.dev .step button { padding: 5px 9px; }
+.step .number { width: 22px; text-align: center; color: var(--muted); }
+.extra { padding: 4px 8px; }
+.extra .actions > label { flex: 1 1 160px; }
+.output { margin: 16px 0; }
+#scroll { overflow: auto; margin-top: 14px; border-radius: 8px; background: #e5e3d3; }
+#preview { width: 940px; margin: auto; padding: 12px 0; font: 12px "Noto Sans", sans-serif; color: #585858; color-scheme: light; }
+.drop { outline: 2px dashed var(--accent); outline-offset: -2px; }
+[draggable=true] { cursor: grab; }
+#preview .job_combo_skill_icon { pointer-events: none; }
+#json { margin-top: 14px; min-height: 410px; font: 13px/1.6 Consolas, monospace; }
+dialog { box-sizing: border-box; width: min(680px, 86vw); margin: auto; color: inherit; max-height: 85vh; }
+dialog::backdrop { background: #050912c9; }
+#filter { margin: 14px 0; }
+#choices { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,205px),1fr)); gap: 6px; max-height: 56vh; overflow-y: auto; }
+#choices button { width: 100%; }
+@media (max-width: 860px) {
+	.columns { grid-template-columns: minmax(0, 1fr); }
+	.card { padding: 12px; }
+	#blocks { grid-template-columns: repeat(auto-fit,minmax(min(100%,180px),1fr)); }
+	.actions { max-width: 100%; }
+}

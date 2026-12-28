@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ru">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="robots" content="noindex" />
+		<title>Резервные копии | DEVTools · FFXIV RU</title>
+		<link rel="icon" href="/Assets/images/icon/icon-32x32.png" />
+		<link rel="stylesheet" href="../Shared/style.css" />
+		<link rel="stylesheet" href="backups.css" />
+		<script defer src="../Shared/navigation.js"></script>
+		<script defer src="/Assets/js/config.js"></script>
+		<script defer src="/Assets/js/Core/CoreJob.js"></script>
+		<script defer src="backups.js"></script>
+	</head>
+	<body class="dev" data-tool="backups">
+		<main class="desk">
+			<header class="page-head">
+				<h1>Резервные копии</h1>
+				<button id="refresh">Обновить список</button>
+			</header>
+			<section class="panel">
+				<form id="create">
+					<label>Страница<select id="page" required></select></label>
+					<label>Подпись к копии<input id="note" maxlength="120" placeholder="Например, перед правкой перевода" /></label>
+					<button class="primary" id="save" disabled>Создать копию</button>
+				</form>
+				<div id="files" class="actions"></div>
+				<p class="hint">Сохраняются отмеченные файлы с диска. Общие данные могут влиять на несколько страниц.</p>
+			</section>
+			<p id="status" role="status">Загрузка истории…</p>
+			<div class="columns">
+				<section class="panel">
+					<div class="bar"><h2>История <span class="count" id="total"></span></h2></div>
+					<div id="history"></div>
+				</section>
+				<section class="panel">
+					<div class="bar"><h2>Сравнение версий</h2></div>
+					<div id="empty" class="hint">Выберите файл из истории для сравнения с текущей версией.</div>
+					<div id="comparison" hidden>
+						<code id="filename"></code>
+						<div class="versions">
+							<section><h3>Сейчас на диске</h3><pre tabindex="0" id="current"></pre></section>
+							<section><h3 id="date"></h3><pre tabindex="0" id="saved"></pre></section>
+						</div>
+						<div class="bar">
+							<p class="hint" id="difference"></p>
+							<button id="restore" disabled>Восстановить файл</button>
+						</div>
+						<p class="hint">Перед заменой сервер сохранит текущую версию в истории.</p>
+					</div>
+				</section>
+			</div>
+			<footer class="hint">Копии хранятся локально в <code>DEVTools/temp/backups/</code> и не попадают в Git.</footer>
+		</main>
+	</body>
+</html>

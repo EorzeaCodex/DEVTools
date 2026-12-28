@@ -1,0 +1,34 @@
+#create { display: flex; flex-wrap: wrap; align-items: end; gap: 14px; }
+#create label { display: grid; flex: 1 1 240px; min-width: 0; gap: 6px; color: var(--muted); font-size: 13px; }
+#create :is(input,select) { width: 100%; color: var(--ink); font-size: 14px; height: 39px; }
+#files { margin: 18px 0 10px; }
+#files label { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; cursor: pointer; }
+#files label:has(:checked) { background: var(--selected); color: #d7d1ff; }
+#files input { margin: 0; accent-color: var(--accent); }
+#status { margin: 15px 0; min-height: 21px; color: #8ee4cc; }
+#status.error { color: #ffaaa6; }
+.columns { display: grid; grid-template-columns: minmax(255px, 28%) minmax(0, 1fr); align-items: start; gap: 18px; }
+.columns .panel { margin: 0; }
+#history { max-height: 60vh; overflow-y: auto; margin-top: 12px; }
+#history article { padding: 14px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+#history time { font-size: 12px; color: var(--muted); }
+#history h3 { font-size: 14px; margin: 3px 0 6px; }
+#history button { display: block; width: 100%; margin-top: 5px; padding: 7px 10px; font-size: 13px; text-align: left; font-weight: 500; overflow-wrap: anywhere; }
+#history small { float: right; color: var(--muted); }
+#empty { padding: 64px 10px; text-align: center; }
+#filename { display: block; margin: 12px 0 18px; color: var(--accent); overflow-wrap: anywhere; }
+.versions { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0,1fr)); }
+.versions h3 { font-size: 13px; font-weight: 500; color: var(--muted); }
+.versions pre { margin: 8px 0 14px; background: var(--field); border-radius: var(--radius); height: clamp(240px, 43vh, 590px); overflow: auto; font: 13px/1.6 Consolas, monospace; tab-size: 2; padding: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.versions mark { color: inherit; background: #663b49; }
+#saved mark { background: #23594d; }
+#restore:not(:disabled) { background: #453120; color: #ffcf96; border-color: #926538; }
+#comparison > .hint, footer { margin-top: 16px; }
+@media (max-width: 1080px) {
+	.columns { grid-template-columns: minmax(0,1fr); }
+	#history { max-height: 260px; }
+}
+@media (max-width: 650px) {
+	.versions { grid-template-columns: minmax(0,1fr); }
+	.versions pre { height: 190px; }
+}

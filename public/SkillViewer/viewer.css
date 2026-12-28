@@ -1,0 +1,11 @@
+#output h2 { font-size: 18px; font-weight: 600; }
+.viewer-status { margin-bottom: 20px; }
+.skills-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,210px),1fr)); gap: 8px; margin-top: 16px; }
+.dev .icon-tile { display: flex; align-items: center; gap: 10px; text-align: left; overflow-wrap: anywhere; padding: 9px; }
+.icon-tile img { flex: none; width: 42px; height: 42px; border-radius: 7px; background: var(--field); }
+.icon-tile small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
+.dev .page-head .actions { min-width: 0; max-width: 100%; }
+@media (max-width: 620px) {
+	.page-head .actions, #profession { width: 100%; }
+	.skills-grid { grid-template-columns: repeat(auto-fill,minmax(min(100%,180px),1fr)); }
+}

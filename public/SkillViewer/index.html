@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="robots" content="noindex" />
+		<title>Иконки умений | DEVTools · FFXIV RU</title>
+		<link rel="icon" href="/Assets/images/icon/icon-32x32.png" />
+		<link rel="stylesheet" href="../Shared/style.css" />
+		<link rel="stylesheet" href="viewer.css" />
+		<script defer src="../Shared/navigation.js"></script>
+		<script defer src="/Assets/js/config.js"></script>
+		<script defer src="viewer.js"></script>
+	</head>
+	<body class="dev" data-tool="skills">
+		<main class="desk">
+			<header class="page-head">
+				<h1>Иконки умений</h1>
+				<div class="actions">
+					<input type="search" class="find" id="query" placeholder="Поиск умения" aria-label="Поиск умения" />
+					<select id="profession" aria-label="Профессия"><option value="">Все профессии</option></select>
+				</div>
+			</header>
+			<div class="bar viewer-status">
+				<p class="hint" role="status" id="status">Загрузка умений…</p>
+				<button id="retry" hidden>Повторить</button>
+				<p class="hint" id="copy-status" role="status">Нажмите на умение, чтобы скопировать ссылку на иконку</p>
+			</div>
+			<div id="output"></div>
+		</main>
+	</body>
+</html>

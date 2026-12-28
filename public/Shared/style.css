@@ -1,0 +1,134 @@
+:root {
+	color-scheme: dark;
+	--bg: #101117;
+	--panel: #191b24;
+	--field: #12141c;
+	--line: #30333f;
+	--ink: #f3f4fb;
+	--muted: #a4a8ba;
+	--accent: #b6adff;
+	--selected: #302c4b;
+	--rail: 222px;
+	--radius: 8px;
+}
+body.dev {
+	margin: 0;
+	display: block;
+	min-height: 100vh;
+	overflow: visible;
+	background: var(--bg);
+	color: var(--ink);
+	font: 14px/1.5 "Segoe UI", Arial, sans-serif;
+}
+.dev :where(h1,h2,h3,p) { margin: 0; }
+.dev [hidden] { display: none !important; }
+.dev :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.dev :where(a,button,input,select,textarea,summary) { -webkit-tap-highlight-color: transparent; }
+.rail a, .dev #tools a, .dev .role a { text-decoration: none; }
+.dev :is(button,input,select,textarea) {
+	box-sizing: border-box;
+	font: inherit;
+	color: inherit;
+	background: var(--field);
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	padding: 8px 12px;
+	max-width: 100%;
+	min-width: 0;
+}
+.dev :is(input,textarea)::placeholder { color: #9297ab; }
+.dev :is(button,select,summary) { cursor: pointer; }
+.dev button { font-weight: 600; background: #232631; }
+.dev button:disabled { opacity: .46; cursor: default; }
+.dev button:where(:hover:not(:disabled),[aria-pressed=true]), .dev select:hover {
+	background: var(--selected);
+	border-color: #8e83e7;
+}
+.dev button.primary { color: #151328; background: var(--accent); border-color: transparent; }
+.dev button.primary:hover:not(:disabled) { background: #ccc5ff; }
+.dev button.danger, .dev .error { color: #ffaaa6; }
+.dev .find {
+	width: min(100%, 290px);
+	padding-left: 37px;
+	background: var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239da2b8' stroke-width='2'%3E%3Ccircle cx='10' cy='10' r='7'/%3E%3Cpath d='M15 15l6 6'/%3E%3C/svg%3E") no-repeat 12px center / 17px;
+}
+.rail {
+	position: fixed;
+	inset: 0 auto 0 0;
+	box-sizing: border-box;
+	width: var(--rail);
+	background: #161720;
+	border-right: 1px solid var(--line);
+	padding: 30px 14px;
+	overflow-y: auto;
+}
+.brand, .rail :is(nav,details) a { display: flex; align-items: center; gap: 12px; }
+.rail .brand { margin: 0 8px 36px; font-size: 21px; font-weight: 700; line-height: 1.2; color: var(--ink); letter-spacing: -.5px; }
+.brand small { display: block; color: var(--muted); font-size: 12px; letter-spacing: .2px; margin-top: 4px; font-weight: 400; }
+.brand svg { width: 36px; }
+.rail :is(nav,details) a {
+	font-weight: 500;
+	border-radius: 8px;
+	padding: 11px 12px;
+	margin: 4px 0;
+	color: #c3c6d6;
+}
+.rail :is(nav,details) a:hover { background: #222431; color: white; }
+.rail nav a[aria-current] { background: var(--selected); color: #c8c0ff; font-weight: 600; }
+.rail :is(nav,details) svg, .tool-link svg {
+	width: 19px;
+	height: 19px;
+	flex: none;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.7;
+	stroke-linejoin: round;
+	stroke-linecap: round;
+}
+.site-links { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
+.site-links summary { margin: 0 8px 14px; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; }
+.rail .site-links a { font-size: 13px; padding: 8px; gap: 8px; }
+.rail .site-links svg:last-child { margin-left: auto; width: 14px; opacity: .65; }
+.dev .desk {
+	box-sizing: border-box;
+	margin-inline: max(var(--rail), calc((100% + var(--rail) - 1380px) / 2)) auto;
+	width: min(calc(100% - var(--rail)), 1380px);
+	padding: 32px clamp(20px, 3vw, 48px) 48px;
+}
+.page-head, .bar, .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.page-head, .bar { justify-content: space-between; gap: 14px; }
+.page-head { margin-bottom: 22px; }
+.page-head h1 { font-size: clamp(24px, 2.4vw, 32px); line-height: 1.25; letter-spacing: -.7px; color: var(--ink); }
+.dev :is(.panel,.card,dialog) {
+	border-radius: 14px;
+	border: 1px solid var(--line);
+	background: var(--panel);
+	padding: 20px;
+	min-width: 0;
+}
+.panel + .panel { margin-top: 20px; }
+.bar h2 { font-size: 18px; font-weight: 600; }
+.hint { color: var(--muted); font-size: 13px; }
+.count { font: 600 12px/1.6 "Segoe UI",sans-serif; padding: 2px 8px; color: var(--accent); background: var(--selected); border-radius: 7px; vertical-align: 2px; margin-left: 5px; }
+@media (max-width: 960px) {
+	:root { --rail: 0px; }
+	.rail { position: static; width: auto; padding: 16px 18px 10px; border-right: 0; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 1fr auto; align-items: center; }
+	.rail .brand { margin: 0; font-size: 18px; gap: 8px; }
+	.brand svg { width: 28px; }
+	.brand small { margin-top: 1px; font-size: 11px; }
+	.site-links { margin: 0; padding: 0; border: 0; }
+	.site-links summary { margin: 0; letter-spacing: 0; text-transform: none; font-size: 13px; }
+	.site-links[open] { grid-column: 1/-1; margin-top: 12px; }
+	.rail nav { display: flex; grid-column: 1/-1; grid-row: 3; gap: 3px; margin-top: 10px; }
+	.rail nav a { flex: 1; justify-content: center; gap: 6px; padding: 9px 3px; margin: 0; }
+	.dev .desk { padding: 22px 16px 32px; }
+}
+@media (max-width: 620px) {
+	.rail { padding-inline: 10px; }
+	.rail nav a { flex-direction: column; font-size: 11px; white-space: normal; text-align: center; padding-inline: 0; }
+	.dev :is(.panel,.card,dialog) { padding: 14px; }
+	.actions { gap: 6px; }
+	.dev .find { width: 100%; }
+	.page-head { margin-bottom: 16px; }
+	.dev .desk { padding-inline: 12px; }
+}

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ru">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="robots" content="noindex" />
+		<title>Gold Saucer | DEVTools · FFXIV RU</title>
+		<link rel="icon" href="/Assets/images/icon/icon-32x32.png" />
+		<link rel="stylesheet" href="/Assets/css/style.min.css" />
+		<link rel="stylesheet" href="/Assets/css/GoldSaucer.min.css" />
+		<link rel="stylesheet" href="../Shared/style.css" />
+		<link rel="stylesheet" href="editor.css" />
+		<script defer src="../Shared/navigation.js"></script>
+		<script defer src="editor.js"></script>
+	</head>
+	<body class="dev" data-tool="gs">
+		<main class="desk">
+			<header class="page-head">
+				<h1>Gold Saucer</h1>
+				<button class="primary" onclick="showExport()">Экспорт HTML</button>
+			</header>
+			<div class="studio">
+				<aside class="sidebar-left panel">
+					<div class="bar"><h2>Библиотека блоков</h2></div>
+					<div id="sidebar-btns"></div>
+				</aside>
+				<section class="panel">
+					<div class="bar"><h2>Статья</h2><span class="hint">Нажмите на текст или изображение для правки</span></div>
+					<div class="canvas-area">
+						<div id="editor-canvas" class="gs_wrapper"></div>
+					</div>
+				</section>
+			</div>
+		</main>
+		<dialog class="code-modal" id="code-modal" aria-label="Экспорт HTML">
+			<div class="code-modal-content">
+				<div class="modal-header">
+					<strong class="modal-title">HTML</strong>
+					<div class="actions"><button id="copy-html" class="primary">Копировать HTML</button><button onclick="closeExport()">Закрыть</button></div>
+				</div>
+				<textarea id="export-code" readonly spellcheck="false"></textarea>
+			</div>
+		</dialog>
+	</body>
+</html>

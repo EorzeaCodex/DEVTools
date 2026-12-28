@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="robots" content="noindex" />
+		<title>Обзор | DEVTools · FFXIV RU</title>
+		<link rel="icon" href="/Assets/images/icon/icon-32x32.png" />
+		<link rel="stylesheet" href="Shared/style.css" />
+		<link rel="stylesheet" href="overview.css" />
+		<script defer src="Shared/navigation.js"></script>
+		<script defer src="/Assets/js/config.js"></script>
+		<script defer src="/Assets/js/Core/CoreJob.js"></script>
+		<script defer src="overview.js"></script>
+	</head>
+	<body class="dev" data-tool="home">
+		<main class="desk">
+			<header class="page-head"><h1>Инструменты</h1></header>
+			<noscript>Включите JavaScript для работы с инструментами.</noscript>
+			<nav id="tools" aria-label="Открыть инструмент"></nav>
+			<section class="panel">
+				<div class="bar">
+					<h2>Профессии <span class="count" id="total"></span></h2>
+					<input type="search" class="find" id="query" placeholder="Название или код профессии" aria-label="Поиск профессии" />
+				</div>
+				<div id="roles"></div>
+				<p class="hint" id="no-jobs" hidden>Профессий с таким названием или кодом нет.</p>
+			</section>
+			<section class="panel">
+				<div class="bar"><h2>Радиусы умений</h2><span class="hint" id="radius-status" role="status">Нажмите, чтобы скопировать код</span></div>
+				<div id="radii"></div>
+			</section>
+		</main>
+	</body>
+</html>
