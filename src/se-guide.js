@@ -3,7 +3,7 @@
 const path = require("node:path");
 const crypto = require("node:crypto");
 const {catalog, read} = require("./jobs");
-const {sameSkill} = require("./public/SkillEditor/guide-diff");
+const {sameSkill} = require("../public/SkillEditor/guide-diff");
 const {directory, read: readFile, replaceFile} = require("./backups");
 
 const sections = {

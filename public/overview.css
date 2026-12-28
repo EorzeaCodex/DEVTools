@@ -1,15 +1,24 @@
-#tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 24px; }
+#tools {
+	--gap: 12px;
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--gap);
+	margin-bottom: 18px;
+}
 .tool-link {
 	--glow: #51418e;
 	--art: url("Shared/combo.svg");
+	box-sizing: border-box;
+	flex: 1 1 calc((100% - 3 * var(--gap)) / 4);
+	min-width: 0;
 	position: relative;
 	isolation: isolate;
 	display: flex;
 	flex-direction: column;
 	align-items: start;
 	justify-content: start;
-	padding: 94px 20px 19px;
-	border-radius: 14px;
+	padding: 60px 14px 13px;
+	border-radius: 12px;
 	background: radial-gradient(ellipse at 18% 0%, var(--glow), transparent 80%), var(--panel);
 	border: 1px solid color-mix(in srgb, var(--tone) 28%, var(--panel));
 	color: var(--ink);
@@ -27,23 +36,21 @@
 	background-size: 24px 24px;
 	mask-image: linear-gradient(black, transparent 75%);
 }
-.tool-link::after { background: var(--art) no-repeat 14px 6px / 132px 82px; }
+.tool-link::after { background: var(--art) no-repeat 9px 3px / 86px 54px; }
 .tool-link:hover { border-color: var(--tone); }
-.tool-link svg { position: absolute; top: 20px; right: 20px; color: var(--tone); }
-.tool-link strong { font-size: 19px; line-height: 1.25; }
-.tool-link span { font-size: 13px; color: #c3c6d6; margin-top: 5px; }
+.tool-link svg { position: absolute; top: 14px; right: 14px; width: 16px; height: 16px; color: var(--tone); }
+.tool-link strong { font-size: 16px; line-height: 1.25; }
+.tool-link span { font-size: 12px; line-height: 1.4; color: #c3c6d6; margin-top: 3px; }
 #roles, #no-jobs { margin-top: 16px; }
-@media (min-width: 961px) and (max-width: 1150px), (max-width: 800px) {
-	.tool-link { padding-inline: 14px; justify-content: start; }
-	.tool-link strong { font-size: 17px; }
-}
-@media (min-width: 701px) and (max-width: 1090px) {
-	#tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 961px) and (max-width: 1200px), (max-width: 900px) {
+	#tools { --gap: 9px; }
+	.tool-link { padding-inline: 10px; }
+	.tool-link strong { font-size: 14px; }
 }
 @media (max-width: 700px) {
-	#tools { grid-template-columns: 1fr; gap: 10px; margin-bottom: 16px; }
-	.tool-link { padding: 15px 34px 15px 88px; }
+	#tools { gap: 10px; margin-bottom: 16px; }
+	.tool-link { flex-basis: 100%; padding: 15px 34px 15px 88px; }
 	.tool-link::after { background-position: 6px center; background-size: 76px; }
 	.tool-link svg { right: 10px; top: 16px; }
-	.tool-link span { font-size: 12px; }
+	.tool-link strong { font-size: 16px; }
 }

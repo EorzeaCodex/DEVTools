@@ -4,7 +4,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const {catalog, read} = require("./jobs");
 const {directory, read: readFile, replaceFile} = require("./backups");
-const {check} = require("./public/SkillEditor/model");
+const {check} = require("../public/SkillEditor/model");
 
 const digest = text => crypto.createHash("sha256").update(text).digest("hex");
 function fail(message, status = 422) {

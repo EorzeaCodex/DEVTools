@@ -1,18 +1,18 @@
 "use strict";
 
 const http = require("node:http");
-const {createBackups, replaceFile} = require("./backups");
-const {liveReload, openBrowser} = require("./live-reload");
+const {createBackups, replaceFile} = require("./src/backups");
+const {liveReload, openBrowser} = require("./src/live-reload");
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const {validateCombo} = require("./public/ComboEditor/validation.js");
 
-const {searchHandler} = require("./global-search");
-const {handleOrder} = require("./skill-order");
-const {guideHandler} = require("./se-guide");
-const {handleJobs} = require("./jobs");
-const {listArticles, loadArticle} = require("./gold-saucer");
+const {searchHandler} = require("./src/global-search");
+const {handleOrder} = require("./src/skill-order");
+const {guideHandler} = require("./src/se-guide");
+const {handleJobs} = require("./src/jobs");
+const {listArticles, loadArticle} = require("./src/gold-saucer");
 const GSArticle = require("./public/GSEditor/article");
 const SkillData = require("./public/SkillEditor/model");
 

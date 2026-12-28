@@ -4,11 +4,12 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const {createServer} = require("./server");
-const {validateCombo} = require("./public/ComboEditor/validation");
+const projectRoot = path.resolve(__dirname, "..");
+const {createServer} = require("../server");
+const {validateCombo} = require("../public/ComboEditor/validation");
 
 test("Local DEVTools, site and isolated writes", async t => {
-	const website = fs.mkdtempSync(path.join(__dirname, ".test-"));
+	const website = fs.mkdtempSync(path.join(projectRoot, ".test-"));
 	t.after(() => fs.rmSync(website, {recursive: true, force: true}));
 	const init = (name, data) => {
 		const file = path.join(website, name);
@@ -82,7 +83,7 @@ test("Local DEVTools, site and isolated writes", async t => {
 });
 
 test("CDN discovery prefers JobUpdates and keeps copied icons public", async t => {
-	const base = fs.mkdtempSync(path.join(__dirname, ".test-cdn-"));
+	const base = fs.mkdtempSync(path.join(projectRoot, ".test-cdn-"));
 	t.after(() => fs.rmSync(base, {recursive: true, force: true}));
 	const website = path.join(base, "site");
 	const config = path.join(website, "Assets/js/config.js");
@@ -129,8 +130,8 @@ test("CDN discovery prefers JobUpdates and keeps copied icons public", async t =
 });
 
 test("Existing combo templates", () => {
-	const {website} = fs.existsSync(path.join(__dirname, "config.local.json")) ? require("./config.local.json") : require("./config.example.json");
-	const dir = path.resolve(__dirname, website, "DB/Combo");
+	const {website} = fs.existsSync(path.join(projectRoot, "config.local.json")) ? require("../config.local.json") : require("../config.example.json");
+	const dir = path.resolve(projectRoot, website, "DB/Combo");
 	for (const name of fs.readdirSync(dir).filter(name => name.endsWith(".json"))) {
 		const original = JSON.parse(fs.readFileSync(path.join(dir, name)));
 		validateCombo(original, original);
@@ -138,7 +139,7 @@ test("Existing combo templates", () => {
 });
 
 test("Live reload watches site resources and keeps files on disk intact", async t => {
-	const website = fs.mkdtempSync(path.join(__dirname, ".test-"));
+	const website = fs.mkdtempSync(path.join(projectRoot, ".test-"));
 	t.after(() => fs.rmSync(website, {recursive: true, force: true}));
 	for (const dir of ["Assets/js", "Assets/css", "Page", "DB/Combo"]) {
 		fs.mkdirSync(path.join(website, dir), {recursive: true});
@@ -173,13 +174,13 @@ test("Open browser uses the local URL without running a browser during tests", t
 	const {EventEmitter} = require("node:events");
 	const spawn = t.mock.method(cp, "spawn", () => Object.assign(new EventEmitter(), {unref() {}}));
 	const url = "http://127.0.0.1:5500/";
-	require("./live-reload").openBrowser(url);
+	require("../src/live-reload").openBrowser(url);
 	assert.equal(spawn.mock.callCount(), 1);
 	assert.equal(spawn.mock.calls[0].arguments[1].at(-1), url);
 });
 
 test("Page history, preview, conflicts, restore and recovery", async t => {
-	const base = fs.mkdtempSync(path.join(__dirname, ".test-"));
+	const base = fs.mkdtempSync(path.join(projectRoot, ".test-"));
 	t.after(() => fs.rmSync(base, {recursive: true, force: true}));
 	const website = path.join(base, "website");
 	for (const dir of ["Assets/js", "Page", "DB/Skills/Tank", "DB/HUD"]) {
@@ -273,10 +274,10 @@ test("Page history, preview, conflicts, restore and recovery", async t => {
 	}
 });
 
-const SkillData = require("./public/SkillEditor/model");
+const SkillData = require("../public/SkillEditor/model");
 
 test("Skill changes require matching version and create a recoverable snapshot", async t => {
-	const website = fs.mkdtempSync(path.join(__dirname, ".test-"));
+	const website = fs.mkdtempSync(path.join(projectRoot, ".test-"));
 	t.after(() => fs.rmSync(website, {recursive: true, force: true}));
 	const url = "/DB/Skills/Tank/Paladin.json";
 	const file = path.join(website, url);
@@ -348,8 +349,8 @@ test("Removing MP leaves the range intact and does not change crafting costs", (
 });
 
 test("The area picker offers the ten existing radius images", () => {
-	const {website} = fs.existsSync(path.join(__dirname, "config.local.json")) ? require("./config.local.json") : require("./config.example.json");
-	const dir = path.resolve(__dirname, website, "Assets/images/DoWDoM/Radius");
+	const {website} = fs.existsSync(path.join(projectRoot, "config.local.json")) ? require("../config.local.json") : require("../config.example.json");
+	const dir = path.resolve(projectRoot, website, "Assets/images/DoWDoM/Radius");
 	assert.equal(SkillData.radii.length, 10);
 	for (const name of SkillData.radii) {
 		assert.ok(fs.existsSync(path.join(dir, name + ".png")));
@@ -358,10 +359,10 @@ test("The area picker offers the ten existing radius images", () => {
 	assert.ok(SkillData.check("radius_img", "R11"));
 });
 
-const GSArticle = require("./public/GSEditor/article");
+const GSArticle = require("../public/GSEditor/article");
 
 test("Gold Saucer edits only the article, checks its version and supports recovery", async t => {
-	const website = fs.mkdtempSync(path.join(__dirname, ".test-"));
+	const website = fs.mkdtempSync(path.join(projectRoot, ".test-"));
 	t.after(() => fs.rmSync(website, {recursive: true, force: true}));
 	fs.mkdirSync(path.join(website, "Assets/js"), {recursive: true});
 	fs.writeFileSync(path.join(website, "Assets/js/config.js"), "");
@@ -429,13 +430,13 @@ test("Gold Saucer preserves Mahjong tabs, existing anchors and comments", () => 
 	assert.throws(() => GSArticle.replace(src, body + '<p id="anchor_001">C</p>'));
 });
 
-const manager = require("./jobs");
+const manager = require("../src/jobs");
 
 function jobFixture(t) {
-	const website = fs.mkdtempSync(path.join(__dirname, ".test-jobs-"));
+	const website = fs.mkdtempSync(path.join(projectRoot, ".test-jobs-"));
 	t.after(() => fs.rmSync(website, {recursive: true, force: true}));
-	const options = fs.existsSync(path.join(__dirname, "config.local.json")) ? require("./config.local.json") : require("./config.example.json");
-	const site = path.resolve(__dirname, options.website);
+	const options = fs.existsSync(path.join(projectRoot, "config.local.json")) ? require("../config.local.json") : require("../config.example.json");
+	const site = path.resolve(projectRoot, options.website);
 	for (const name of ["Assets/js/Core/CoreJob.js", "Assets/js/config.js", "Page", "DB/Menu", "DB/Skills", "DB/Combo", "DB/HUD", "JobGuide.html", "CraftingGatheringGuide.html", "sitemap.xml"]) {
 		const file = path.join(website, name);
 		fs.mkdirSync(path.dirname(file), {recursive: true});
@@ -566,7 +567,7 @@ test("Job Manager rolls back a partially written set if a guide cannot be replac
 });
 
 test("Short URLs keep editor resources, old bookmarks and site navigation working", async t => {
-	const website = fs.mkdtempSync(path.join(__dirname, ".test-routes-"));
+	const website = fs.mkdtempSync(path.join(projectRoot, ".test-routes-"));
 	t.after(() => fs.rmSync(website, {recursive: true, force: true}));
 	for (const dir of ["Assets/js", "DB/Menu", "Page", "GoldSaucer"]) fs.mkdirSync(path.join(website, dir), {recursive: true});
 	const html = '<a href="/">Home</a><a href="/Page/PLD.html?x=1#pvp">PLD</a><a href="https://example.org/doc.html">Docs</a>';
@@ -616,8 +617,8 @@ test("Short URLs keep editor resources, old bookmarks and site navigation workin
 	assert.equal((await get("/GoldSaucer/Mini-games", {method: "PUT"})).status, 403);
 });
 
-const SkillOrder = require("./public/SkillEditor/order");
-const {prepare: prepareOrder} = require("./skill-order");
+const SkillOrder = require("../public/SkillEditor/order");
+const {prepare: prepareOrder} = require("../src/skill-order");
 
 test("Numbering follows the skill, keeps service fields, and never crosses groups", () => {
 	const row = name => ({name, skill_icon: "abc.png"});
@@ -698,7 +699,7 @@ test("Reordering and deletion update pages and combo references in one checked s
 });
 
 test("Renumbering ignores commented HTML and preserves the original rows", () => {
-	const {updatePage} = require("./skill-order");
+	const {updatePage} = require("../src/skill-order");
 	const first = '<tr id="a01" db-skill="PVE Skill 01"></tr>\n';
 	const second = '<tr id="a02" db-skill="PVE Skill 02"></tr>\n';
 	const comment = "<!--\n" + first + second + "-->\n";
@@ -866,8 +867,8 @@ test("Role panel follows actual page order and saves only the shared skill with 
 	assert.deepEqual(entries[0].files.map(file => file.name), [rolePath]);
 });
 
-const GuideDiff = require("./public/SkillEditor/guide-diff");
-const {guideHandler, parseGuide, localTables} = require("./se-guide");
+const GuideDiff = require("../public/SkillEditor/guide-diff");
+const {guideHandler, parseGuide, localTables} = require("../src/se-guide");
 
 const skillRows = names => names.split("").map(name => ({name, content: "Hit", skill_icon: name + ".png"}));
 
@@ -1159,7 +1160,7 @@ test("Only the newest live CSS update may replace a working stylesheet", async (
 		currentScript: {dataset: {page: "/index.html", since: "start"}}, scripts: [], addEventListener() {},
 		querySelectorAll: selector => [...links].filter(item => !selector.includes(":not") || !("livePending" in item.dataset)),
 	};
-	require("node:vm").runInNewContext(fs.readFileSync(path.join(__dirname, "public/Shared/live-reload.js"), "utf8"), {
+	require("node:vm").runInNewContext(fs.readFileSync(path.join(projectRoot, "public/Shared/live-reload.js"), "utf8"), {
 		document, location, URL, window: {addEventListener() {}}, console,
 		EventSource: class { constructor() { stream = this; } },
 		PerformanceObserver: class { observe() {} },
@@ -1181,7 +1182,7 @@ test("Only the newest live CSS update may replace a working stylesheet", async (
 });
 
 test("Global Search follows page order, ignores comments and rejects missing skills", t => {
-	const {buildIndex, compare} = require("./global-search");
+	const {buildIndex, compare} = require("../src/global-search");
 	const root = jobFixture(t);
 	const file = path.join(root, "Page/PLD.html");
 	const page = fs.readFileSync(file, "utf8");

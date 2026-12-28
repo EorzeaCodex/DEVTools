@@ -2,9 +2,9 @@
 
 const crypto = require("node:crypto");
 const {catalog, read, commit} = require("./jobs");
-const SkillData = require("./public/SkillEditor/model");
-const SkillOrder = require("./public/SkillEditor/order");
-const {validateReferences} = require("./public/ComboEditor/validation");
+const SkillData = require("../public/SkillEditor/model");
+const SkillOrder = require("../public/SkillEditor/order");
+const {validateReferences} = require("../public/ComboEditor/validation");
 const {localTables} = require("./se-guide");
 const {section} = SkillOrder;
 
