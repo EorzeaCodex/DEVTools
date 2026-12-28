@@ -1,6 +1,7 @@
 (() => {
 	const icons = {
 		home: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+		jobs: "M12 2 3 6v6q0 6 9 10 9-4 9-10V6z M12 7v9 M8 11h8",
 		abilities: "M13 4H4v16h16v-9 M9 15l4-1 9-9-3-3-9 9z M17 4l3 3",
 		combo: "M3 5h6v6H3z M15 13h6v6h-6z M9 8h6q3 0 3 3v2 M6 11v5h5m-2-2 2 2-2 2",
 		skills: "M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5",
@@ -13,24 +14,25 @@
 	};
 	const icon = key => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[key]}"/></svg>`;
 	const tools = [
-		["home", "Обзор", "DEVPage.html"],
-		["abilities", "Умения", "SkillEditor/index.html", "Редактор умений", "Параметры, иконки и эффекты"],
-		["combo", "Комбо", "ComboEditor/index.html", "Конструктор комбо", "Цепочки умений и экспорт JSON"],
-		["skills", "Иконки умений", "SkillViewer/index.html", "Иконки умений", "Поиск и копирование ссылок"],
-		["gs", "Gold Saucer", "GSEditor/index.html", "Gold Saucer", "Статьи, иллюстрации и таблицы"],
-		["backups", "Копии", "Backups/index.html", "Резервные копии", "Сравнение версий и откат файлов"],
+		["home", "Обзор", "/"],
+		["jobs", "Профессии", "/JobManager", "Job Manager", "Создание и настройка профессий"],
+		["abilities", "Умения", "/SkillEditor", "Редактор умений", "Параметры, иконки и эффекты"],
+		["combo", "Комбо", "/ComboEditor", "Конструктор комбо", "Цепочки умений и экспорт JSON"],
+		["skills", "Иконки умений", "/SkillViewer", "Иконки умений", "Поиск и копирование ссылок"],
+		["gs", "Gold Saucer", "/GSEditor", "Gold Saucer", "Статьи, иллюстрации и таблицы"],
+		["backups", "Копии", "/Backups", "Резервные копии", "Сравнение версий и откат файлов"],
 	];
 	const site = [
-		["site", "Главная", "/index.html"],
-		["battle", "Боевые профессии", "/JobGuide.html"],
-		["craft", "Ремесло и сбор", "/CraftingGatheringGuide.html"],
-		["gs", "Gold Saucer", "/GoldSaucer.html"],
+		["site", "Главная", "/index"],
+		["battle", "Боевые профессии", "/JobGuide"],
+		["craft", "Ремесло и сбор", "/CraftingGatheringGuide"],
+		["gs", "Gold Saucer", "/GoldSaucer"],
 	];
 	const active = document.body.dataset.tool;
 	const nav = document.createElement("aside");
 	nav.className = "rail";
 	nav.innerHTML = `
-		<a class="brand" href="/DEVTools/DEVPage.html">
+		<a class="brand" href="/">
 			<svg viewBox="0 0 40 44" aria-hidden="true">
 				<path fill="#d2cfff" d="M20 1 3 13l17 30 17-30z"/>
 				<path fill="#9184ff" d="M20 1v42L3 13z"/>
@@ -42,7 +44,7 @@
 			<span>DEVTools<small>FFXIV Job Guide RU</small></span>
 		</a>
 		<nav aria-label="Инструменты">
-			${tools.map(([key, label, href]) => `<a href="/DEVTools/${href}" ${key === active ? 'aria-current="page"' : ""}>${icon(key)}${label}</a>`).join("")}
+			${tools.map(([key, label, href]) => `<a href="${href}" ${key === active ? 'aria-current="page"' : ""}>${icon(key)}${label}</a>`).join("")}
 		</nav>
 		<details class="site-links" ${matchMedia("(min-width: 961px)").matches ? "open" : ""}>
 			<summary>Страницы сайта</summary>
@@ -53,7 +55,7 @@
 	const cards = document.getElementById("tools");
 	if (cards) {
 		cards.innerHTML = tools.slice(1).map(([key, , href, title, description]) => `
-			<a href="/DEVTools/${href}" class="tool-link ${key}">
+			<a href="${href}" class="tool-link ${key}">
 				${icon("open")}
 				<strong>${title}</strong>
 				<span>${description}</span>

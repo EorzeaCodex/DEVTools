@@ -7,20 +7,27 @@
 	<link rel="icon" href="/Assets/images/icon/icon-32x32.png">
 	<title>Редактор умений · DEVTools</title>
 	<link rel="stylesheet" href="../Shared/style.css">
+	<link rel="stylesheet" href="../Shared/professions.css">
+	<link rel="stylesheet" href="../Shared/job-picker.css">
 	<link rel="stylesheet" href="editor.css">
 	<script defer src="../Shared/navigation.js"></script>
 	<script defer src="/Assets/js/config.js"></script>
 	<script defer src="/Assets/js/Core/CoreJob.js"></script>
 	<script defer src="/Assets/js/Core/CoreDB.js"></script>
 	<script defer src="model.js"></script>
+	<script defer src="order.js"></script>
 	<script defer src="editor.js"></script>
+	<script defer src="../Shared/professions.js"></script>
+	<script defer src="../Shared/job-picker.js"></script>
+	<script defer src="job-picker.js"></script>
+	<script defer src="panels.js"></script>
 </head>
 <body class="dev" data-tool="abilities">
 	<main class="desk">
 		<header class="page-head">
 			<div>
 				<h1>Редактор умений</h1>
-				<p id="source" class="hint"></p>
+				<p id="source" class="skill-source hint"></p>
 			</div>
 			<div class="actions">
 				<button id="download" disabled>Скачать JSON</button>
@@ -28,8 +35,9 @@
 			</div>
 		</header>
 		<div class="bar toolbar">
-			<select id="job" aria-label="Профессия или общая база"></select>
-			<p id="status" role="status" class="hint">Загружаю умения…</p>
+			<button type="button" id="job">Выбрать профессию</button>
+			<a id="role-jump" href="#role-panel" hidden>Ролевые умения ↓</a>
+			<p id="status" role="status" class="skill-status hint">Загружаю умения…</p>
 		</div>
 		<div id="workspace" hidden>
 			<section class="preview" aria-label="Предпросмотр на сайте">
@@ -39,16 +47,17 @@
 				<section class="panel library">
 					<div class="bar">
 						<h2>Умения <span class="count" id="total"></span></h2>
-						<button id="changed" aria-pressed="false">Правки · 0</button>
+						<button id="changed" aria-pressed="false" class="skill-changed">Правки · 0</button>
 					</div>
+					<button type="button" class="primary" id="add-skill" disabled>+ Добавить умение</button>
 					<input type="search" class="find" id="query" placeholder="Название, ключ или эффект" aria-label="Поиск умений">
 					<select id="group" aria-label="Раздел"></select>
-					<div id="list"></div>
+					<div id="list" class="skill-list"></div>
 				</section>
 				<section class="panel record">
 					<div class="bar">
-						<div class="actions"><img id="icon" alt="" width="44" height="44">
-							<div><h2 id="title"></h2><code id="key"></code></div>
+						<div class="actions"><img id="icon" alt="" width="44" height="44" class="skill-icon">
+							<div><h2 id="title" class="skill-title"></h2><code id="key" class="skill-key"></code></div>
 						</div>
 						<div class="actions">
 							<button id="undo" disabled>Отменить</button>
@@ -56,26 +65,62 @@
 							<button id="reset" disabled>Сбросить строку</button>
 						</div>
 					</div>
-					<p class="hint" id="shared" hidden></p>
-					<div id="fields"></div>
-					<details id="assets">
+					<div class="actions" id="ordering">
+						<label for="position">Позиция в разделе</label>
+						<select id="position"></select>
+						<button id="up" title="Переместить выше">↑ Выше</button>
+						<button id="down" title="Переместить ниже">↓ Ниже</button>
+						<button class="danger" id="delete-skill">Удалить умение</button>
+					</div>
+					<p class="skill-shared hint" id="shared" hidden></p>
+					<div id="fields" class="skill-fields"></div>
+					<details id="assets" class="skill-assets">
 						<summary>Иконка и задание на получение</summary>
-						<div id="links"></div>
+						<div id="links" class="skill-links"></div>
 					</details>
-					<p id="error" class="error" role="alert"></p>
+					<p id="error" class="skill-error error" role="alert"></p>
 				</section>
 			</div>
 		</div>
+		<section id="role-panel" aria-labelledby="role-heading" hidden>
+			<div class="bar">
+				<div>
+					<h2 id="role-heading">Ролевые умения <span class="count" id="role-code"></span></h2>
+					<p class="skill-source hint" id="role-source"></p>
+				</div>
+				<button class="primary" id="role-save" disabled>Сохранить ролевые умения</button>
+			</div>
+			<p id="role-status" role="status" class="skill-status hint"></p>
+		</section>
 	</main>
-	<dialog id="picker">
+	<dialog id="add-dialog" aria-labelledby="add-title">
+		<form id="add-form">
+			<h2 id="add-title">Новое умение</h2>
+			<label>Название умения<input id="add-name" required maxlength="160" placeholder="Например, Royal Guard" autocomplete="off"></label>
+			<div class="add-options">
+				<label>Раздел<select id="add-group"></select></label>
+				<label>Позиция<select id="add-position"></select></label>
+			</div>
+			<label>Образец<select id="add-template"></select></label>
+			<p class="hint" id="add-hint"></p>
+			<label class="copy-option"><input id="add-copy" type="checkbox">Скопировать параметры и иконку образца</label>
+			<label>Эффект<textarea id="add-content" rows="4" placeholder="Можно заполнить в редакторе перед сохранением"></textarea></label>
+			<p class="error" id="add-error" role="alert"></p>
+			<div class="actions"><button type="button" id="add-cancel">Отмена</button><button type="submit" class="primary">Добавить в список</button></div>
+		</form>
+	</dialog>
+
+	<dialog id="picker" class="skill-picker">
 		<div class="bar"><h2>Иконки умений</h2><button id="close">Закрыть</button></div>
 		<input type="search" id="icon-query" class="find" aria-label="Поиск иконок" placeholder="Название умения или профессии">
-		<div id="tiles"></div>
+		<div id="tiles" class="skill-tiles"></div>
 	</dialog>
-	<dialog id="review">
+	<dialog id="review" class="skill-review">
 		<h2>Сохранить изменения?</h2>
 		<p class="hint" id="destination"></p>
-		<div id="changes"></div>
+		<details id="plan-files" hidden class="skill-plan-files"><summary></summary><pre id="paths" class="skill-paths"></pre></details>
+		<div id="replacements" class="skill-replacements"></div>
+		<div id="changes" class="skill-changes"></div>
 		<p>Предыдущая версия останется в разделе «Копии».</p>
 		<div class="actions"><button id="cancel">Вернуться</button><button id="confirm" class="primary">Сохранить в DB</button></div>
 	</dialog>

@@ -6,7 +6,8 @@
 		const url = new URL(address, location.href);
 		if (url.origin === location.origin) {
 			const path = decodeURIComponent(url.pathname);
-			resources.add(path.replace(/^\/__dev\/gold\//, "/GoldSaucer/"));
+			resources.add(path.replace(/^\/__dev\/gold\//, "/GoldSaucer/")
+				.replace(/^\/(Page|GoldSaucer)\/[\w-]+$/, "$&.html"));
 		}
 	}
 	// Включает динамические запросы CoreDB, импорты модулей и изображения.

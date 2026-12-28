@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ru">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="robots" content="noindex">
+	<title>Job Manager | DEVTools · FFXIV RU</title>
+	<link rel="icon" href="/Assets/images/icon/icon-32x32.png">
+	<link rel="stylesheet" href="../Shared/style.css">
+	<link rel="stylesheet" href="../Shared/professions.css">
+	<link rel="stylesheet" href="../Shared/job-picker.css">
+	<link rel="stylesheet" href="jobs.css">
+	<script defer src="../Shared/navigation.js"></script>
+	<script defer src="../Shared/professions.js"></script>
+	<script defer src="../Shared/job-picker.js"></script>
+	<script defer src="manager.js"></script>
+</head>
+<body class="dev" data-tool="jobs">
+	<main class="desk">
+		<header class="page-head">
+			<div><h1>Job Manager</h1><p class="hint">Профессии и страницы гайда</p></div>
+			<div class="actions">
+				<button type="button" id="job" disabled>Выбрать профессию</button>
+				<button id="reload">Обновить</button>
+				<button class="primary" id="new" disabled>＋ Новая профессия</button>
+			</div>
+		</header>
+		<p id="status" role="status">Загружаю список профессий…</p>
+		<div id="workspace" hidden>
+			<aside class="panel library">
+				<div class="bar"><h2>Профессии <span class="count" id="total"></span></h2></div>
+				<input class="find" type="search" id="query" placeholder="Название или код" aria-label="Поиск профессии">
+				<select id="filter" aria-label="Фильтр по роли"><option value="">Все роли</option></select>
+				<div id="list"></div>
+			</aside>
+			<section class="panel editor">
+				<div class="bar summary">
+					<div class="actions"><img id="icon" width="50" height="50" alt="">
+						<div><h2 id="title"></h2><p class="hint" id="subtitle"></p></div>
+					</div>
+					<div class="actions" id="links"><a id="page" target="_blank" rel="noopener">Страница ↗</a><a id="skills" target="_blank" rel="noopener">Умения ↗</a></div>
+				</div>
+				<form id="form">
+					<div class="grid">
+						<label>Код<input id="code" maxlength="3" pattern="[A-Z]{3}" required placeholder="NJB"></label>
+						<label>Название<input id="label" required maxlength="48" placeholder="New Job"></label>
+						<label>Роль<select id="role"></select></label>
+						<label class="full">Имя файла без .json<input id="slug" required maxlength="48" pattern="[a-zA-Z][a-zA-Z0-9]+" placeholder="NewJob"></label>
+					</div>
+					<p class="hint" id="paths"></p>
+					<fieldset>
+						<legend>Разделы страницы</legend>
+						<div class="options">
+							<label><input type="checkbox" id="pve">PvE</label>
+							<label><input type="checkbox" id="pvp">PvP</label>
+							<label><input type="checkbox" id="combo">Combo</label>
+							<label><input type="checkbox" id="hud">HUD</label>
+						</div>
+						<p class="hint" id="note"></p>
+						<div class="counts" id="counts">
+							<label>Умений PvE<input id="pveCount" type="number" min="1" max="150" value="3" required></label>
+							<label>Умений PvP<input id="pvpCount" type="number" min="1" max="150" value="1" required></label>
+						</div>
+					</fieldset>
+					<label>Описание профессии<textarea id="description" rows="7" maxlength="12000" placeholder="Текст в шапке страницы"></textarea></label>
+					<div id="quests"></div>
+					<div class="actions bottom">
+						<button type="button" id="reset">Сбросить</button>
+						<button type="submit" class="primary" id="review">Проверить изменения</button>
+					</div>
+				</form>
+			</section>
+		</div>
+	</main>
+	<dialog id="plan">
+		<h2 id="question"></h2>
+		<p class="hint">Проверь файлы перед записью. Предыдущие версии изменяемых файлов останутся в разделе «Копии».</p>
+		<div id="files"></div>
+		<div id="warnings"></div>
+		<div class="actions bottom"><button id="cancel">Назад</button><button class="primary" id="save">Сохранить на сайт</button></div>
+	</dialog>
+</body>
+</html>

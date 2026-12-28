@@ -1,7 +1,8 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const jobs = Object.keys(JOBS).filter(code => JOBS[code].combo);
+const jobs = jobOptions().filter(job => job.combo);
+const setJob = createJobPicker($("job"), switchJob, {entries: () => jobs});
 const drafts = new Map();
 let state;
 let chooseSkill;
@@ -391,7 +392,7 @@ async function loadJob(job) {
 	const [db, response, html] = await Promise.all([
 		loadJSON(files.skills),
 		fetch(files.combo, {cache: "no-store"}),
-		fetch("/Page/" + job + ".html").then(response => {
+		fetch("/Page/" + job).then(response => {
 			if (!response.ok) throw new Error("HTTP " + response.status);
 			return response.text();
 		})
@@ -414,8 +415,9 @@ async function loadJob(job) {
 	return {job, file, registry, templates, version, original, data: structuredClone(original), index: 0, undo: [], redo: []};
 }
 
-async function switchJob() {
-	const job = $("job").value;
+async function switchJob(job) {
+	if (job === state?.job || $("job").disabled) return;
+	const previous = state;
 	$("job").disabled = true;
 	$("workspace").hidden = true;
 	for (const id of ["undo", "redo", "copy", "download", "save"]) $(id).disabled = true;
@@ -425,8 +427,14 @@ async function switchJob() {
 		state = drafts.get(job);
 		$("template").replaceChildren();
 		draw();
+		setJob(job);
 		$("workspace").hidden = false;
 	} catch (e) {
+		state = previous;
+		if (state) {
+			draw();
+			$("workspace").hidden = false;
+		}
 		message("Не удалось открыть " + job + ". " + e.message + " Откройте редактор через локальный HTTP-сервер.", true);
 	} finally {
 		$("job").disabled = false;
@@ -476,11 +484,6 @@ async function saveToDatabase() {
 
 function initEditor() {
 	$("save").onclick = saveToDatabase;
-	for (const job of jobs) {
-		const name = JOBS[job].name.replace(/([a-z])([A-Z])/g, "$1 $2");
-		$("job").append(new Option(job + " · " + name, job));
-	}
-	$("job").onchange = switchJob;
 	$("filter").oninput = showChoices;
 	$("close").onclick = () => $("picker").close();
 	$("visual").onclick = () => showJSON(false);
@@ -545,7 +548,9 @@ function initEditor() {
 		state.exported = $("json").value;
 		setTimeout(() => URL.revokeObjectURL(link.href), 10000);
 	};
-	switchJob();
+	const requested = new URLSearchParams(location.search).get("job");
+	if (jobs.length) switchJob(jobs.find(job => job.code === requested)?.code || jobs[0].code);
+	else message("Нет профессий с комбо.", true);
 }
 
 function isCurrentCombo(path, version) {

@@ -4,7 +4,27 @@ const profession = document.getElementById("profession");
 const statusLabel = document.getElementById("status");
 const copyStatus = document.getElementById("copy-status");
 const retry = document.getElementById("retry");
-let groups = [];
+let groups = [], options = [];
+const setProfession = createJobPicker(profession, value => {
+	setProfession(value);
+	render();
+}, {entries: () => options, special: {value: "", label: "Все профессии"}});
+
+// В каталоге встречаются как имена, так и коды. Фильтруем по исходному значению.
+function catalogJobs(groups) {
+	const normalize = name => name.toLowerCase().replace(/[^a-z0-9а-яё]/gi, "");
+	const names = new Map();
+	for (const job of jobOptions()) {
+		for (const name of [job.code, job.name, jobName(job), job.code + jobName(job)]) {
+			names.set(normalize(name), job);
+		}
+	}
+	const values = new Set(groups.map(group => group.job));
+	return [...values].map(value => {
+		const job = names.get(normalize(value));
+		return job ? {...job, value} : {value, label: value, role: "Other"};
+	});
+}
 
 async function copyIcon(url, name) {
 	try {
@@ -65,8 +85,8 @@ async function loadSkills() {
 		if (!response.ok) throw new Error("HTTP " + response.status);
 		groups = await response.json();
 		if (!groups.length) throw new Error("Список пуст");
-		profession.replaceChildren(new Option("Все профессии", ""));
-		for (const {job} of groups) profession.add(new Option(job, job));
+		options = catalogJobs(groups);
+		setProfession(options.some(job => job.value === profession.value) ? profession.value : "");
 		render();
 		query.disabled = profession.disabled = false;
 	} catch (error) {
@@ -76,6 +96,5 @@ async function loadSkills() {
 }
 
 query.addEventListener("input", render);
-profession.addEventListener("change", render);
 retry.onclick = loadSkills;
 loadSkills();

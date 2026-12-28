@@ -7,9 +7,14 @@
 		<title>Иконки умений | DEVTools · FFXIV RU</title>
 		<link rel="icon" href="/Assets/images/icon/icon-32x32.png" />
 		<link rel="stylesheet" href="../Shared/style.css" />
+		<link rel="stylesheet" href="../Shared/professions.css">
+		<link rel="stylesheet" href="../Shared/job-picker.css">
 		<link rel="stylesheet" href="viewer.css" />
 		<script defer src="../Shared/navigation.js"></script>
 		<script defer src="/Assets/js/config.js"></script>
+		<script defer src="/Assets/js/Core/CoreJob.js"></script>
+		<script defer src="../Shared/professions.js"></script>
+		<script defer src="../Shared/job-picker.js"></script>
 		<script defer src="viewer.js"></script>
 	</head>
 	<body class="dev" data-tool="skills">
@@ -18,7 +23,7 @@
 				<h1>Иконки умений</h1>
 				<div class="actions">
 					<input type="search" class="find" id="query" placeholder="Поиск умения" aria-label="Поиск умения" />
-					<select id="profession" aria-label="Профессия"><option value="">Все профессии</option></select>
+					<button type="button" id="profession" disabled>Все профессии</button>
 				</div>
 			</header>
 			<div class="bar viewer-status">

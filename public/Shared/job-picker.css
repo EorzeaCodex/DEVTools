@@ -1,0 +1,47 @@
+.dev .job-trigger, .job-current, #job-roles { display: flex; align-items: center; gap: 10px; }
+.dev .job-trigger { justify-content: space-between; min-width: min(220px, 100%); padding: 6px 12px 6px 8px; }
+.dev .job-trigger > svg { color: var(--muted); flex: none; }
+.dev .job-trigger:hover > svg, #job-roles svg, .job-current svg { color: var(--accent); }
+.job-current { min-height: 30px; text-align: left; }
+.job-current small { color: var(--accent); font-size: 12px; }
+#job-dialog {
+	box-sizing: border-box;
+	width: min(960px, 96vw);
+	height: min(640px, 90dvh);
+	margin: auto;
+	max-width: none;
+	max-height: 94vh;
+	color: var(--ink);
+	box-shadow: 0 20px 80px #0008;
+}
+#job-dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 14px; }
+#job-heading { margin-right: auto; }
+#job-close { font-size: 24px; font-weight: 400; line-height: 1; padding: 6px 10px; }
+#job-options { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+#job-groups .role { padding-inline: 5px; }
+#job-groups button { width: 82px; justify-content: start; }
+#job-groups button[aria-pressed=true] {
+	border-color: var(--role, #ff8989);
+	background: color-mix(in srgb, var(--role, #ff8989) 16%, var(--panel));
+	color: white;
+}
+#job-empty { text-align: center; padding: 48px 0; }
+.job-footer { padding-top: 14px; border-top: 1px solid var(--line); }
+#job-roles { font-size: 13px; }
+#job-dialog::backdrop { background: #070810bb; }
+#job-groups .role button.job-text { width: auto; min-height: 36px; padding: 6px 12px; overflow-wrap: anywhere; text-align: left; }
+#job-groups .role div:has(.job-text) { display: flex; flex-wrap: wrap; }
+.job-current { min-width: 0; overflow-wrap: anywhere; }
+.job-current img, .job-current svg, .job-trigger > svg { flex: none; }
+.job-footer { min-height: 22px; }
+#job-caption { font-weight: 600; color: var(--accent); }
+@media (max-width: 700px) {
+	.dev .job-trigger { width: 100%; }
+	#job-dialog { height: 92dvh; }
+	#job-dialog .bar { gap: 10px; }
+	#job-search { order: 1; width: 100%; }
+	#job-groups .role div { grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); }
+	#job-groups button { width: auto; gap: 5px; }
+	#job-roles { width: 100%; justify-content: center; }
+	#job-caption, .job-footer:has(#job-roles[hidden]) { display: none; }
+}

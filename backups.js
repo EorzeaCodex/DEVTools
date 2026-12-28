@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 
-const allowed = /^(?:(?:(?:Page|GoldSaucer)\/)?[\w-]+\.html|DB\/(?:[\w-]+\/){0,2}[\w-]+\.json)$/;
+const allowed = /^(?:Assets\/js\/Core\/CoreJob\.js|sitemap\.xml|(?:(?:Page|GoldSaucer)\/)?[\w-]+\.html|DB\/(?:[\w-]+\/){0,2}[\w-]+\.json)$/;
 const validId = /^\d{13}-[a-f0-9]{16}$/;
 const digest = data => crypto.createHash("sha256").update(data).digest("hex");
 
@@ -69,7 +69,7 @@ function createBackups(website, storage) {
 	}
 
 	function snapshot(names, reason, note = "") {
-		if (!Array.isArray(names) || !names.length || names.length > 12 || new Set(names).size !== names.length ||
+		if (!Array.isArray(names) || !names.length || names.length > (reason === "skills" ? 64 : 12) || new Set(names).size !== names.length ||
 			typeof note !== "string" || note.length > 120) fail(400, "Проверьте список файлов и подпись");
 		const inputs = names.map(name => {
 			const {bytes, hash} = source(name);
@@ -106,13 +106,33 @@ function createBackups(website, storage) {
 		for (const id of fs.readdirSync(folder()).filter(id => validId.test(id)).sort().reverse()) {
 			try {
 				const entry = manifest(id);
-				if (entry) entries.push(entry);
+				if (entry) entries.push({...entry, deleteToken: digest(JSON.stringify(entry))});
 				else damaged.push(id);
 			} catch {
 				damaged.push(id);
 			}
 		}
-		return {names: listFiles(website).sort(), entries, damaged};
+		const names = listFiles(website);
+		if (fs.existsSync(path.join(website, "Assets/js/Core/CoreJob.js"))) names.push("Assets/js/Core/CoreJob.js");
+		return {names: names.sort(), entries, damaged};
+	}
+
+	function removeBackup(id, token) {
+		const entry = manifest(id);
+		if (!entry) fail(404, "Копия не найдена. Обновите список.");
+		if (token !== digest(JSON.stringify(entry))) fail(409, "Состав копии изменился. Обновите список.");
+		const dir = directory(folder(), id);
+		// В одной копии одинаковые версии разных файлов хранятся один раз.
+		const hashes = new Set(entry.files.map(file => file.hash));
+		const contents = fs.readdirSync(dir, {withFileTypes: true});
+		if (contents.length !== hashes.size + 1 || contents.some(item =>
+			!item.isFile() || (item.name !== "manifest.json" && (!/^[a-f0-9]{64}$/.test(item.name) || !hashes.has(item.name))))) {
+			fail(409, "Неожиданное содержимое папки. Удаление отменено.");
+		}
+		for (const hash of hashes) fs.unlinkSync(path.join(dir, hash));
+		fs.unlinkSync(path.join(dir, "manifest.json"));
+		fs.rmdirSync(dir);
+		return {id};
 	}
 
 	function inspect(id, name) {
@@ -149,6 +169,8 @@ function createBackups(website, storage) {
 			if (!input) fail(400, "Пустой запрос");
 			if (url === "/__dev/backups") {
 				result = snapshot(input.names, "manual", input.note);
+			} else if (url === "/__dev/backups/delete") {
+				result = removeBackup(input.id, input.token);
 			} else if (url === "/__dev/backups/restore") {
 				const {id, name} = input;
 				const {saved, current, identical, token} = inspect(id, name);

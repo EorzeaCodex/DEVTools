@@ -1,7 +1,9 @@
 "use strict";
 
-(() => {
-	const $ = id => document.getElementById(id);
+function createSkillEditor(prefix = "") {
+	const $ = id => document.getElementById(prefix + id);
+	const scoped = Boolean(prefix);
+	let view;
 	const {labels, forJob, isSkill, check, serialize} = SkillData;
 	const el = (tag, text) => {
 		const node = document.createElement(tag);
@@ -10,52 +12,77 @@
 	};
 	const plain = text => String(text ?? "").replace(/<br\s*\/?>/gi, "\n");
 	const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-	const group = key => key.replace(/ \d+$/, "");
+	const group = SkillOrder.section;
 	const groups = {
 		"PVE Skill": "Активные умения · PvE", "PVP Skill": "Умения · PvP", "PVP Skill LB": "Limit Break · PvP",
 		Trait: "Пассивные умения", Traits: "Пассивные умения", Action: "Активные умения",
-		"Role Action": "Ролевые умения", "PVP Actions": "Общие умения · PvP", "PVP Role Action": "Ролевые умения · PvP",
+		"Role Action": "Ролевые умения · PvE", "PVP Actions": "Общие умения · PvP", "PVP Role Action": "Ролевые умения · PvP",
 		"Pet Actions": "Умения питомца", "Gatherer Role": "Умения собирателей", "Gatherer Traits": "Пассивные умения",
 	};
+	const roleNames = {
+		Tank: "Tank", Healer: "Healer", MeleeDPS: "Melee", PhysicalRangedDPS: "Physical Ranged",
+		MagicalRangedDPS: "Magical Ranged", PhysicalDPS: "Physical Ranged", MagicalDPS: "Magical Ranged",
+	};
+	const groupName = g => g.startsWith("RT ") ? "Пассивные · " + (roleNames[g.slice(3)] || g.slice(3)) : groups[g] || g;
+	function roleLabel(k, item) {
+		const roles = [item.job_class_01, item.job_class_02, item.job_class_03].filter(Boolean).map(r => roleNames[r] || r);
+		const type = group(k);
+		if (type.startsWith("RT ")) return groupName(type);
+		return roles.length ? roles.join(", ") : groupName(type);
+	}
 	const dirty = new Set();
 	const past = [], future = [];
 	const buttons = new Map();
 	let code, path, source, tag, original, data, key, craft, shared, busy = false, onlyChanged = false;
-	let catalog;
+	let catalog, order, layout, dragged, plan;
+	let drafts = {}, sequence = 1000000;
+	const baseline = k => drafts[k]?.row || original?.[k];
 
 	function status(text, state = "") {
 		$("status").textContent = text;
 		$("status").dataset.state = state;
 	}
 
-	for (const [id, info] of Object.entries(JOBS)) {
-		$("job").add(new Option(id + " · " + info.name.replace(/([a-z])([A-Z])/g, "$1 $2"), id));
+	function clear() {
+		$("workspace").hidden = true;
+		$("save").disabled = true;
+		$("source").textContent = "";
+		status("");
+		path = tag = undefined;
+		dirty.clear();
+		past.length = future.length = 0;
 	}
-	$("job").add(new Option("Общие и ролевые умения", "roles"));
 
-	async function open(id) {
-		if (dirty.size && !confirm("Сменить базу и потерять несохранённые правки?")) {
-			$("job").value = code;
-			return;
-		}
+	function arrange() {
+		// Это лишь представление общей базы. Не перенумеровываем чужие строки.
+		if (scoped) return {output: data, changes: new Map(), mapping: new Map(view.keys.map(k => [k, k]))};
+		return SkillOrder.arrange(data, order);
+	}
+
+	async function open(id, context = null) {
 		const job = getJob(id);
 		const url = job ? job.files.skills : dbUrl(CONFIG.DB.ROLE_ACTIONS);
-		$("job").disabled = true;
 		$("workspace").inert = busy = true;
-		$("download").disabled = $("save").disabled = true;
+		if (!scoped) $("download").disabled = true;
+		$("save").disabled = true;
 		status("Загружаю умения…");
 		try {
 			const response = await fetch(url, {cache: "no-store"});
 			if (!response.ok) throw Error(url + " · HTTP " + response.status);
 			const text = await response.text();
 			const db = JSON.parse(text);
-			const keys = Object.keys(db).filter(k => isSkill(db[k]));
+			const keys = context?.keys || SkillOrder.keys(db);
+			const missing = keys.find(k => !isSkill(db[k]));
+			if (missing) throw Error("Нет записи «" + missing + "» в " + url);
 			if (!keys.length) throw Error("Нет записей умений в " + url);
+			view = context;
 			code = id;
 			path = url;
 			source = text;
 			tag = response.headers.get("ETag");
 			original = db;
+			drafts = {};
+			sequence = 1000000;
 			data = structuredClone(db);
 			craft = ["Craft", "Gathering"].includes(job?.role);
 			shared = !job || Object.values(JOBS).filter(info => info.shared && info.shared === JOBS[id].shared).length > 1;
@@ -68,33 +95,221 @@
 			past.length = future.length = 0;
 			onlyChanged = false;
 			$("query").value = "";
+			order = SkillOrder.keys(db);
+			layout = arrange();
 			$("group").replaceChildren(new Option("Все разделы", ""));
-			for (const g of new Set(keys.map(group))) $("group").add(new Option(groups[g] || g, g));
-			buttons.clear();
-			$("list").replaceChildren();
-			for (const k of keys) {
-				const button = el("button");
-				const img = new Image(34, 34);
-				img.alt = "";
-				img.loading = "lazy";
-				button.append(img, el("span"));
-				button.onclick = () => select(k);
-				buttons.set(k, button);
-				updateButton(k);
-				$("list").append(button);
-			}
-			$("list").append(el("p", "Умений не найдено"));
+			updateList();
+			if (scoped) $("group").value = group(keys[0]);
 			$("workspace").hidden = false;
 			select(keys[0]);
 			$("list").scrollTop = 0;
 			status(tag ? "Все изменения сохранены" : "Для записи запустите сервер DEVTools", tag ? "" : "error");
+			return true;
 		} catch (error) {
-			$("job").value = code || "";
 			status(error.message, "error");
 		} finally {
-			$("workspace").inert = $("job").disabled = busy = false;
+			$("workspace").inert = busy = false;
 			controls();
 		}
+	}
+
+	function updateList() {
+		const scroll = $("list").scrollTop;
+		buttons.clear();
+		$("list").replaceChildren();
+		const keys = view?.keys || SkillOrder.keys(layout.output);
+		const previous = $("group").value;
+		$("group").replaceChildren(new Option("Все разделы", ""));
+		const available = new Set(keys.map(group));
+		for (const g of available) $("group").add(new Option(groupName(g), g));
+		$("group").value = available.has(previous) ? previous : "";
+		const origins = new Map([...layout.mapping].map(([old, next]) => [next, old]));
+		for (const displayed of keys) {
+			const k = origins.get(displayed) || displayed;
+			const button = el("button");
+			const img = new Image(34, 34);
+			img.alt = "";
+			img.loading = "lazy";
+			img.draggable = false;
+			button.append(img, el("span"));
+			button.onclick = () => select(k);
+			if (!scoped && group(k) !== k) {
+				button.draggable = true;
+				button.ondragstart = event => {
+					event.dataTransfer.effectAllowed = "move";
+					event.dataTransfer.setData("text/plain", k);
+					dragged = k;
+				};
+				button.ondragend = () => { dragged = null; };
+				button.ondragover = event => {
+					if (!dragged || group(dragged) !== group(k) || dragged === k) return;
+					event.preventDefault();
+					button.classList.add("drop-target");
+				};
+				button.ondragleave = () => button.classList.remove("drop-target");
+				button.ondrop = event => {
+					event.preventDefault();
+					button.classList.remove("drop-target");
+					if (dragged && group(dragged) === group(k)) relocate(dragged, siblings(k).indexOf(k));
+					dragged = null;
+				};
+			}
+			buttons.set(k, button);
+			updateButton(k);
+			$("list").append(button);
+		}
+		$("list").append(el("p", "Умений не найдено"));
+		$("list").scrollTop = scroll;
+	}
+
+	const siblings = k => order.filter(item => group(item) === group(k));
+	const displayKey = k => layout.mapping.get(k) || k;
+
+	function positionControls() {
+		if (scoped) return;
+		const items = siblings(key);
+		$("ordering").hidden = !layout.mapping.has(key);
+		const i = items.indexOf(key);
+		$("position").replaceChildren(...items.map((_, n) => new Option((n + 1) + " из " + items.length, n)));
+		$("position").value = String(i);
+		$("up").disabled = i <= 0;
+		$("down").disabled = i >= items.length - 1;
+		$("position").disabled = items.length < 2;
+		$("delete-skill").disabled = order.length <= 1;
+	}
+
+	function relocate(k, position) {
+		const next = SkillOrder.move(order, k, position);
+		if (equal(order, next)) return;
+		remember();
+		order = next;
+		rebuild(k);
+	}
+
+	// После вставки выбранный образец определяет допустимые поля и страницы.
+	function chooseTemplate() {
+		const prefix = $("add-group").value;
+		const templates = SkillOrder.keys(original).filter(k => group(k) === prefix && k !== prefix);
+		const items = siblings(prefix);
+		const preferred = drafts[key]?.template || key;
+		const sample = templates.includes(preferred) ? preferred : templates[0];
+		$("add-template").replaceChildren(...templates.map(k =>
+			new Option(forJob(original[k], code).name + " · " + k, k)));
+		$("add-template").value = sample;
+		updateEffectHint();
+		const options = items.map((k, i) => new Option((i + 1) + " · перед " + forJob(data[k], code).name, i));
+		options.push(new Option((items.length + 1) + " · в конец", items.length));
+		$("add-position").replaceChildren(...options);
+		$("add-position").value = String(items.includes(key) ? items.indexOf(key) + 1 : items.length);
+		$("add-hint").textContent = code === "roles"
+			? "Новое умение появится на тех же страницах, что и образец. Выбери умение нужной роли."
+			: shared ? "Общая база. Новая строка и её начальные значения появятся у всех профессий образца."
+			: "Образец задаёт набор полей. Его числовой id и ссылка на задание не копируются.";
+	}
+
+	function updateEffectHint() {
+		const sharedEffect = typeof original[$("add-template").value].content === "object";
+		$("add-content").required = sharedEffect;
+		$("add-content").placeholder = sharedEffect
+			? "Укажи начальный эффект для всех профессий образца"
+			: "Можно заполнить в редакторе перед сохранением";
+	}
+
+	function startAdding() {
+		const sections = [...new Set(SkillOrder.keys(original).filter(k => group(k) !== k).map(group))];
+		$("add-group").replaceChildren(...sections.map(g => new Option(groupName(g), g)));
+		const preferred = $("group").value || group(key);
+		$("add-group").value = sections.includes(preferred) ? preferred : sections[0];
+		$("add-name").value = $("add-content").value = $("add-error").textContent = "";
+		$("add-copy").checked = false;
+		chooseTemplate();
+		$("add-dialog").showModal();
+		$("add-name").focus();
+	}
+
+	function insertSkill(event) {
+		event.preventDefault();
+		const name = $("add-name").value.trim();
+		const problem = check("name", name);
+		if (problem) {
+			$("add-error").textContent = "Название — " + problem;
+			return;
+		}
+		const template = $("add-template").value;
+		const content = $("add-content").value.trim().replaceAll("\n", "<br>");
+		if (content || $("add-content").required) {
+			const issue = check("content", content);
+			if (issue) {
+				$("add-error").textContent = "Эффект — " + issue;
+				return;
+			}
+		}
+		const position = Number($("add-position").value);
+		const prefix = group(template);
+		const items = siblings(template);
+		const id = prefix + " " + (++sequence);
+		const row = SkillOrder.newRow(original[template], {
+			name, code, copy: $("add-copy").checked,
+			content,
+			number: Math.max(0, ...items.map(k => Number(data[k].number) || 0)) + 1,
+		});
+		const next = SkillOrder.insert(data, template, id, row);
+		// Вставка не должна отменять более ранние перемещения в том же черновике.
+		const active = new Set([...order, id]);
+		const slots = SkillOrder.keys(next).filter(k => active.has(k));
+		const nextOrder = order.slice();
+		nextOrder.splice(slots.indexOf(id), 0, id);
+		const arranged = SkillOrder.move(nextOrder, id, position);
+		remember();
+		drafts = {...drafts, [id]: {template, row}};
+		order = arranged;
+		data = next;
+		$("add-dialog").close();
+		$("query").value = "";
+		$("group").value = "";
+		rebuild(id);
+		if (!row.content) $("field-content")?.focus();
+	}
+
+	function removeSkill() {
+		const name = forJob(data[key], code).name;
+		const warning = shared ? "\nОбщая база изменится для всех связанных профессий." : "";
+		if (!confirm("Удалить «" + name + "» (" + displayKey(key) + ")?\nНомера в разделе пересчитаются. До сохранения можно отменить удаление." + warning)) return;
+		remember();
+		const i = order.indexOf(key);
+		const items = siblings(key), pos = items.indexOf(key);
+		order = order.filter(k => k !== key);
+		if (drafts[key]) {
+			drafts = {...drafts};
+			delete drafts[key];
+			delete data[key];
+		} else data[key] = baseline(key);
+		rebuild(items[pos + 1] || items[pos - 1] || order[i] || order.at(-1));
+	}
+
+	function rebuild(k) {
+		layout = arrange();
+		dirty.clear();
+		for (const name of Object.keys(data)) {
+			if (layout.changes.has(name) || !equal(original[name], data[name])) dirty.add(name);
+		}
+		if ($("group").value && $("group").value !== group(k)) $("group").value = "";
+		if (!dirty.has(k)) onlyChanged = false;
+		updateList();
+		select(k);
+		if (buttons.get(k).hidden) {
+			$("query").value = "";
+			filter();
+		}
+		buttons.get(k).scrollIntoView({block: "nearest"});
+		reportChanges();
+	}
+
+	function reportChanges() {
+		const removed = [...layout.changes.values()].filter(value => value === null).length;
+		const added = Object.keys(drafts).length;
+		const text = "Изменено умений · " + (dirty.size - removed - added) + (added ? " · Добавлено " + added : "") + (removed ? " · Удалено " + removed : "");
+		status(dirty.size ? text : "Нет несохранённых правок", dirty.size ? "dirty" : "");
 	}
 
 	function updateButton(k) {
@@ -102,9 +317,10 @@
 		const button = buttons.get(k);
 		const icon = getIconUrl(item.skill_icon);
 		if (icon && button.firstChild.getAttribute("src") !== icon) button.firstChild.src = icon;
-		button.lastChild.replaceChildren(item.name || "Без названия", el("small", k + (item.level ? " · Ур. " + item.level : "")));
+		const caption = code === "roles" ? roleLabel(k, item) : displayKey(k);
+		button.lastChild.replaceChildren(item.name || "Без названия", el("small", caption + (item.level ? " · Ур. " + item.level : "")));
 		button.toggleAttribute("data-edited", dirty.has(k));
-		button.dataset.search = [k, item.name, item.content, item.level, item.classification].join(" ").toLowerCase();
+		button.dataset.search = [displayKey(k), caption, item.name, item.content, item.level, item.classification].join(" ").toLowerCase();
 	}
 
 	function filter() {
@@ -121,10 +337,11 @@
 	function controls() {
 		$("changed").textContent = "Правки · " + dirty.size;
 		$("changed").setAttribute("aria-pressed", String(onlyChanged));
-		$("reset").disabled = !dirty.has(key);
+		if (!scoped) $("add-skill").disabled = busy || !original || !SkillOrder.keys(original).some(k => group(k) !== k);
+		$("reset").disabled = !key || equal(baseline(key), data?.[key]);
 		$("undo").disabled = !past.length;
 		$("redo").disabled = !future.length;
-		$("download").disabled = busy || !data;
+		if (!scoped) $("download").disabled = busy || !data;
 		$("save").disabled = busy || !tag || !dirty.size;
 	}
 
@@ -136,7 +353,7 @@
 		for (const name of SkillData.radii) {
 			const choice = el("label"), radio = el("input");
 			radio.type = "radio";
-			radio.name = "radius_img";
+			radio.name = prefix + "radius_img";
 			radio.value = name;
 			radio.checked = name === value;
 			const image = new Image(32, 32);
@@ -157,13 +374,13 @@
 	function mpField(value) {
 		const box = el("div"), label = el("label"), toggle = el("input"), input = el("input");
 		box.className = "mp-field";
-		toggle.id = "use-mp";
+		toggle.id = prefix + "use-mp";
 		toggle.type = "checkbox";
 		toggle.checked = value !== undefined;
 		label.append(toggle, "Стоимость MP");
-		input.id = "field-cost";
+		input.id = prefix + "field-cost";
 		input.setAttribute("aria-label", "Значение MP");
-		input.value = value ?? original[key].cost ?? "-";
+		input.value = value ?? baseline(key).cost ?? "-";
 		input.hidden = !toggle.checked;
 		const off = el("span", "Без MP");
 		off.hidden = toggle.checked;
@@ -189,7 +406,7 @@
 	function fieldInput(field, value) {
 		const label = el("label", labels[field] + (typeof data[key][field] === "object" ? " · " + code : ""));
 		const input = el(field === "content" ? "textarea" : "input");
-		input.id = "field-" + field;
+		input.id = prefix + "field-" + field;
 		if (field === "content") {
 			label.className = "full";
 			input.rows = 5;
@@ -198,9 +415,9 @@
 		if (["name", "classification", "requires"].includes(field)) label.className = "wide";
 		if (["level", "number"].includes(field)) input.inputMode = "numeric";
 		if (field === "eorzeadb") input.placeholder = "https://eu.finalfantasyxiv.com/…";
-		if (["classification", "cast", "recast", "range", "radius", "job_icon", "cost"].includes(field)) {
+		if (["classification", "cast", "recast", "range", "radius", "job_class_01", "job_class_02", "job_class_03", "cost"].includes(field)) {
 			const choices = el("datalist");
-			choices.id = "options-" + field;
+			choices.id = prefix + "options-" + field;
 			const values = new Set(Object.values(original).map(row => row?.[field]).filter(Boolean));
 			for (const v of values) choices.append(new Option(v, v));
 			input.setAttribute("list", choices.id);
@@ -214,19 +431,21 @@
 			choose.onclick = pick;
 			row.append(input, choose);
 			label.append(row);
+		} else if (field === "job_icon") {
+			label.htmlFor = input.id;
 		} else label.append(input);
-		$(asset ? "links" : "fields").append(label);
+		$(asset ? "links" : "fields").append(field === "job_icon" ? classInput(input, label) : label);
 		let typing = false;
 		input.onblur = () => { typing = false; };
 		input.oninput = () => {
 			const row = structuredClone(data[key]);
 			let text = input.value;
 			if (field === "content") {
-				const old = forJob(original[key], code).content;
+				const old = forJob(baseline(key), code).content;
 				text = text === plain(old) ? old : text.replaceAll("\n", old?.match(/<br\s*\/?>/i)?.[0] || "<br>");
 			}
 			if (typeof row[field] === "object") row[field][code] = text;
-			else if (field === "eorzeadb" && !text && !Object.hasOwn(original[key], field)) delete row[field];
+			else if (field === "eorzeadb" && !text && !Object.hasOwn(baseline(key), field)) delete row[field];
 			else row[field] = text;
 			if (equal(row, data[key])) return;
 			if (!typing) remember();
@@ -241,12 +460,13 @@
 		buttons.get(k).setAttribute("aria-current", "true");
 		$("fields").replaceChildren();
 		$("links").replaceChildren();
-		$("key").textContent = k;
+		$("key").textContent = displayKey(k) + (drafts[k] ? " · новое" : "");
+		positionControls();
 		const item = forJob(data[k], code);
 		for (const field of Object.keys(labels)) {
 			if (field === "radius_img" && item.radius_img) areaPicker(item.radius_img);
 			else if (field === "cost" && !craft && SkillData.supportsMP(item)) {
-				if (item.cost !== undefined || original[key].cost !== undefined ||
+				if (item.cost !== undefined || baseline(key).cost !== undefined ||
 					(group(key) === "PVE Skill" && Object.keys(original).some(k => group(k) === group(key) && original[k].cost))) {
 					mpField(item.cost);
 				}
@@ -257,34 +477,38 @@
 		preview();
 	}
 
+	function snapshot() {
+		// Строки заменяются целиком, поэтому в истории достаточно хранить ссылки на них.
+		return {key, order, drafts, data: {...data}};
+	}
+
 	function remember() {
-		past.push({key, row: data[key]});
+		past.push(snapshot());
 		if (past.length > 200) past.shift();
 		future.length = 0;
 	}
 
 	function apply(row, redraw = false) {
 		data[key] = row;
-		if (equal(original[key], row)) dirty.delete(key);
+		if (equal(baseline(key), row) && !layout.changes.has(key)) dirty.delete(key);
 		else dirty.add(key);
 		updateButton(key);
-		if (redraw) {
-			select(key);
-			buttons.get(key).scrollIntoView({block: "nearest"});
-		} else {
+		if (redraw) select(key);
+		else {
 			filter();
 			controls();
 			preview();
 		}
-		status(dirty.size ? "Изменено умений · " + dirty.size : "Нет несохранённых правок", dirty.size ? "dirty" : "");
+		reportChanges();
 	}
 
 	function move(from, to) {
+		to.push(snapshot());
 		const change = from.pop();
-		to.push({key: change.key, row: data[change.key]});
-		buttons.get(key).removeAttribute("aria-current");
-		key = change.key;
-		apply(change.row, true);
+		data = change.data;
+		drafts = change.drafts;
+		order = change.order;
+		rebuild(change.key);
 	}
 
 	const headings = {
@@ -295,13 +519,17 @@
 
 	function preview() {
 		const item = forJob(data[key], code);
-		const prev = forJob(original[key], code);
+		const prev = forJob(baseline(key), code);
 		$("title").textContent = item.name || "Без названия";
+		if (code === "roles") {
+			$("key").textContent = roleLabel(key, item) + " · " + displayKey(key);
+			if (view) $("shared").textContent = "Изменения затронут страницы " + view.usage.get(key).join(", ") + ".";
+		}
 		let error = "";
 		for (const [field, value] of Object.entries(item)) {
 			if (typeof value !== "string") continue;
 			const issue = check(field, value);
-			const invalid = issue && prev[field] !== value;
+			const invalid = issue && (drafts[key] || prev[field] !== value);
 			if (issue && !invalid) error ||= labels[field] + " — проверьте исходное значение";
 			$("field-" + field)?.toggleAttribute("aria-invalid", Boolean(invalid));
 			if (invalid) {
@@ -385,24 +613,96 @@
 		tiles.scrollTop = 0;
 	}
 
-	function review() {
+	function lock(value) {
+		$("workspace").inert = busy = value;
+		controls();
+	}
+
+	async function orderRequest(action, extra = {}) {
+		const response = await fetch("/__dev/skills/" + action, {
+			method: "POST", headers: {"Content-Type": "application/json", "If-Match": tag, "X-DevTools": "skills"},
+			body: JSON.stringify({code, data, order, ...extra,
+				additions: Object.fromEntries(Object.entries(drafts).map(([id, draft]) => [id, draft.template])),
+			}),
+		});
+		if (!response.ok) throw Error(response.status === 404 ? "Перезапустите сервер DEVTools через Start.cmd" : await response.text());
+		return response;
+	}
+
+	function replacements() {
+		return Object.fromEntries([...$("replacements").querySelectorAll("select")].map(input => [input.dataset.key, input.value]));
+	}
+
+	function checkReplacements() {
+		$("confirm").disabled = Object.values(replacements()).some(value => !value);
+	}
+
+	async function review() {
+		if (busy || !dirty.size) return;
 		for (const k of dirty) {
 			try {
-				SkillData.validate({[k]: data[k]}, {[k]: original[k]});
+				if (drafts[k]) SkillOrder.validateNew(data[k], SkillData);
+				else SkillData.validate({[k]: data[k]}, {[k]: original[k]});
 			} catch (error) {
+				if (scoped) {
+					$("group").value = group(k);
+					$("query").value = "";
+				}
 				select(k);
-				status(error.message, "error");
+				status(displayKey(k) + " · " + error.message, "error");
 				return;
 			}
 		}
 		$("destination").textContent = path + (shared ? " · Общая база" : "");
+		$("replacements").replaceChildren();
+		$("plan-files").hidden = true;
+		$("confirm").disabled = false;
+		plan = null;
+		if (layout.changes.size) {
+			lock(true);
+			try {
+				plan = await (await orderRequest("plan")).json();
+				$("plan-files").hidden = false;
+				$("plan-files").querySelector("summary").textContent = "Файлов к записи · " + plan.files.length;
+				$("paths").textContent = plan.files.join("\n");
+				for (const k of plan.missing) {
+					const label = el("label", "Вместо «" + forJob(original[k], code).name + "» в комбо");
+					const input = el("select");
+					input.dataset.key = k;
+					input.add(new Option("Выбери замену…", ""));
+					for (const other of siblings(k)) {
+						input.add(new Option(displayKey(other) + " · " + forJob(data[other], code).name, other));
+					}
+					if (input.options.length === 1) label.append(el("small", "Нет замены. Отмени удаление или измени комбо."));
+					input.onchange = checkReplacements;
+					label.append(input);
+					$("replacements").append(label);
+				}
+				checkReplacements();
+			} catch (error) {
+				status(error.message, "error");
+				return;
+			} finally { lock(false); }
+		}
 		$("changes").replaceChildren();
 		for (const k of dirty) {
-			const before = forJob(original[k], code), after = forJob(data[k], code);
+			const before = drafts[k] ? {} : forJob(original[k], code), after = forJob(data[k], code);
 			const section = el("section");
-			section.append(el("strong", k + " · " + after.name));
+			const target = layout.changes.get(k);
+			if (target === null) {
+				section.append(el("del", "Удалить · " + k + " · " + before.name));
+				$("changes").prepend(section);
+				continue;
+			}
+			const caption = drafts[k] ? "Добавить · " + target : k + (target ? " → " + target : "");
+			section.append(el("strong", caption + " · " + after.name));
+			if (view) section.append(el("p", "Изменения на страницах " + view.usage.get(k).join(", ")));
 			for (const [field, title] of Object.entries(labels)) {
 				if (before[field] === after[field]) continue;
+				if (drafts[k]) {
+					section.append(el("p", title), el("ins", "+ " + plain(after[field])));
+					continue;
+				}
 				section.append(el("p", field === "cost" && !craft ? "Стоимость MP" : title), el("del", "− " + (plain(before[field]) || "—")), el("ins", "+ " + (plain(after[field]) || "—")));
 			}
 			$("changes").append(section);
@@ -413,64 +713,82 @@
 	}
 
 	async function save() {
+		if (busy || !dirty.size || $("confirm").disabled) return;
 		$("review").close();
-		if (busy || !dirty.size) return;
-		$("workspace").inert = $("job").disabled = busy = true;
-		controls();
+		lock(true);
 		status("Сохраняю…");
 		try {
-			const response = await fetch(path, {
-				method: "PUT", headers: {"Content-Type": "application/json", "If-Match": tag, "X-DevTools": "skills"},
-				body: serialize(data, source),
-			});
+			const changedOrder = layout.changes.size > 0;
+			const response = changedOrder
+				? await orderRequest("save", {token: plan.token, replacements: replacements()})
+				: await fetch(path, {
+					method: "PUT", headers: {"Content-Type": "application/json", "If-Match": tag, "X-DevTools": "skills"},
+					body: serialize(data, source),
+				});
 			if (!response.ok) throw Error(await response.text() || "Ошибка записи · HTTP " + response.status);
 			tag = response.headers.get("ETag");
+			if (changedOrder) {
+				key = displayKey(key);
+				data = SkillOrder.arrange(data, order).output;
+				order = SkillOrder.keys(data);
+				past.length = future.length = 0;
+			}
 			original = structuredClone(data);
-			for (const k of dirty) buttons.get(k).removeAttribute("data-edited");
-			dirty.clear();
+			drafts = {};
 			onlyChanged = false;
-			filter();
+			rebuild(key);
 			status("Сохранено · Предыдущая версия в разделе «Копии»", "ok");
 		} catch (error) {
 			status(error.message, "error");
-		} finally {
-			$("workspace").inert = $("job").disabled = busy = false;
-			controls();
-		}
+		} finally { lock(false); }
 	}
 
-	$("job").onchange = () => open($("job").value);
-	$("query").oninput = $("group").onchange = filter;
-	$("changed").onclick = () => { onlyChanged = !onlyChanged; filter(); controls(); };
+	$("query").oninput = filter;
+	$("group").onchange = () => {
+		filter();
+		if (!scoped || !buttons.get(key).hidden) return;
+		const next = view.keys.find(k => !buttons.get(k).hidden);
+		if (next) select(next);
+	};
+	$("changed").onclick = () => {
+		onlyChanged = !onlyChanged;
+		if (scoped && onlyChanged) {
+			$("query").value = "";
+			$("group").value = "";
+		}
+		$("group").onchange();
+		controls();
+	};
 	$("undo").onclick = () => move(past, future);
 	$("redo").onclick = () => move(future, past);
-	$("reset").onclick = () => { remember(); apply(original[key], true); };
+	$("reset").onclick = () => { remember(); apply(baseline(key), true); };
 	$("close").onclick = () => $("picker").close();
 	$("icon-query").oninput = showIcons;
 	$("save").onclick = review;
 	$("cancel").onclick = () => $("review").close();
 	$("confirm").onclick = save;
-	$("download").onclick = () => {
-		const link = el("a");
-		link.href = URL.createObjectURL(new Blob([serialize(data, source)], {type: "application/json"}));
-		link.download = path.split("/").pop();
-		link.click();
-		setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+	if (!scoped) {
+		$("add-skill").onclick = startAdding;
+		$("add-group").onchange = chooseTemplate;
+		$("add-template").onchange = updateEffectHint;
+		$("add-cancel").onclick = () => $("add-dialog").close();
+		$("add-form").onsubmit = insertSkill;
+		$("up").onclick = () => relocate(key, siblings(key).indexOf(key) - 1);
+		$("down").onclick = () => relocate(key, siblings(key).indexOf(key) + 1);
+		$("position").onchange = () => relocate(key, Number($("position").value));
+		$("delete-skill").onclick = removeSkill;
+		$("download").onclick = () => {
+			const link = el("a");
+			link.href = URL.createObjectURL(new Blob([serialize(SkillOrder.arrange(data, order).output, source)], {type: "application/json"}));
+			link.download = path.split("/").pop();
+			link.click();
+			setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+		};
+	}
+	return {
+		open, clear,
+		get dirty() { return dirty.size > 0; },
+		get busy() { return busy; },
+		current: (file, version) => file !== path || version === tag,
 	};
-	window.addEventListener("beforeunload", event => {
-		if (dirty.size) { event.preventDefault(); event.returnValue = true; }
-	});
-	window.addEventListener("devtools:before-reload", event => {
-		if (dirty.size || busy) event.preventDefault();
-	});
-	window.isCurrentSkillFile = (file, version) => file !== path || version === tag;
-	window.addEventListener("keydown", event => {
-		if ((event.ctrlKey || event.metaKey) && event.code === "KeyS") {
-			event.preventDefault();
-			if (!$("save").disabled && !document.querySelector("dialog[open]")) review();
-		}
-	});
-	const requested = new URLSearchParams(location.search).get("job");
-	$("job").value = Object.hasOwn(JOBS, requested) ? requested : "PLD";
-	open($("job").value);
-})();
+}

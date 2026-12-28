@@ -1,4 +1,58 @@
+# Локальные настройки и ключи
 /config.local.json
-/.test-*/
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+!.env.*.example
+.npmrc
+*.key
+*.pem
+*.p12
+*.pfx
 
+# Резервные копии DEVTools и временные сайты тестов
 /temp/
+/tmp/
+/backups/
+/.test-*/
+*.tmp
+*.bak
+*.orig
+*.rej
+*~
+
+# Node.js, локальные пакеты и кэш
+node_modules/
+/node.exe
+/npm-cache/
+/npm-global/
+.npm/
+.cache/
+.node_repl_history
+
+# Журналы, диагностика и покрытие тестами
+/logs/
+*.log
+*.log.*
+*.pid
+*.pid.lock
+report.*.*.*.*.json
+*.heapsnapshot
+*.cpuprofile
+/coverage/
+.nyc_output/
+*.lcov
+
+# Локальные файлы редакторов и ОС
+.vs/
+.vscode/
+.idea/
+*.suo
+*.user
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+Desktop.ini

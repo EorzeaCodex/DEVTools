@@ -7,10 +7,14 @@
 		<title>Резервные копии | DEVTools · FFXIV RU</title>
 		<link rel="icon" href="/Assets/images/icon/icon-32x32.png" />
 		<link rel="stylesheet" href="../Shared/style.css" />
+		<link rel="stylesheet" href="../Shared/professions.css">
+		<link rel="stylesheet" href="../Shared/job-picker.css">
 		<link rel="stylesheet" href="backups.css" />
 		<script defer src="../Shared/navigation.js"></script>
 		<script defer src="/Assets/js/config.js"></script>
 		<script defer src="/Assets/js/Core/CoreJob.js"></script>
+		<script defer src="../Shared/professions.js"></script>
+		<script defer src="../Shared/job-picker.js"></script>
 		<script defer src="backups.js"></script>
 	</head>
 	<body class="dev" data-tool="backups">
@@ -21,7 +25,7 @@
 			</header>
 			<section class="panel">
 				<form id="create">
-					<label>Страница<select id="page" required></select></label>
+					<label>Страница<button type="button" id="page" disabled>Выбрать страницу</button></label>
 					<label>Подпись к копии<input id="note" maxlength="120" placeholder="Например, перед правкой перевода" /></label>
 					<button class="primary" id="save" disabled>Создать копию</button>
 				</form>
@@ -53,5 +57,16 @@
 			</div>
 			<footer class="hint">Копии хранятся локально в <code>DEVTools/temp/backups/</code> и не попадают в Git.</footer>
 		</main>
+		<dialog id="delete-dialog" aria-labelledby="delete-title">
+			<h2 id="delete-title">Удалить резервную копию?</h2>
+			<p id="delete-caption"></p>
+			<p class="hint">Из истории исчезнет вся копия, включая файлы других страниц. Файлы сайта останутся на месте.</p>
+			<ul id="delete-files"></ul>
+			<p>Отменить удаление нельзя.</p>
+			<div class="actions">
+				<button id="cancel-delete" autofocus>Отмена</button>
+				<button id="confirm-delete" class="danger">Удалить копию</button>
+			</div>
+		</dialog>
 	</body>
 </html>

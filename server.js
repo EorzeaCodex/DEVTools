@@ -8,6 +8,8 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const {validateCombo} = require("./public/ComboEditor/validation.js");
 
+const {handleOrder} = require("./skill-order");
+const {handleJobs} = require("./jobs");
 const {listArticles, loadArticle} = require("./gold-saucer");
 const GSArticle = require("./public/GSEditor/article");
 const SkillData = require("./public/SkillEditor/model");
@@ -80,6 +82,44 @@ async function saveDatabase(req, file, backups, url, kind) {
 	return version(json);
 }
 
+// Адреса в браузере отделены от путей на диске и путей Live Reload.
+const toolPages = new Map([
+	["/", "/DEVTools/DEVPage.html"],
+	["/GSEditor/builder", "/DEVTools/GSEditor/builder.html"],
+]);
+for (const name of ["JobManager", "SkillEditor", "ComboEditor", "SkillViewer", "GSEditor", "Backups"]) {
+	toolPages.set("/" + name, "/DEVTools/" + name + "/index.html");
+}
+
+const aliases = new Map([["/DEVTools", "/"], ["/DEVTools/", "/"], ["/DEVPage", "/"], ["/DEVPage.html", "/"]]);
+for (const [route, file] of toolPages) {
+	aliases.set(file, route);
+	aliases.set(file.slice(0, -5), route);
+	if (route !== "/") aliases.set(route + "/", route);
+	if (file.endsWith("/index.html")) {
+		for (const suffix of ["", "/", "/index", "/index.html"]) aliases.set("/DEVTools" + route + suffix, route);
+		aliases.set(route + "/index.html", route);
+	}
+}
+
+function pageRoute(url) {
+	if (aliases.has(url)) return {redirect: aliases.get(url)};
+	if (toolPages.has(url)) return {file: toolPages.get(url)};
+	const page = url.match(/^(\/(?:(?:Page|GoldSaucer)\/)?[\w-]+)(\.html|\/)?$/);
+	if (!page) return {file: url};
+	return page[2] ? {redirect: page[1]} : {file: url + ".html"};
+}
+
+function localPage(html, file) {
+	if (file.startsWith("/DEVTools/")) {
+		// Редакторы используют относительные пути к своим стилям и скриптам.
+		const base = path.posix.dirname(file) + "/";
+		return html.replace("<head>", '<head>\n\t\t<base href="' + base + '">');
+	}
+	return html.replace(/(<a\b[^>]*?\shref=["'])\/(["'])/gi, "$1/index$2")
+		.replace(/(<a\b[^>]*?\shref=["'])(\/?(?:(?:Page|GoldSaucer)\/)?[\w-]+)\.html(?=[?#"'])/gi, "$1$2");
+}
+
 function createServer(options, backupBase = __dirname) {
 	const website = fs.realpathSync(path.resolve(__dirname, options.website));
 	const tools = path.join(__dirname, "public");
@@ -106,12 +146,23 @@ function createServer(options, backupBase = __dirname) {
 			if (url === "/__dev/backups" || url.startsWith("/__dev/backups/")) {
 				return await backups.handle(req, res, url);
 			}
+			if (url.startsWith("/__dev/skills/")) return await handleOrder(req, res, url, website, backups);
+			if (url === "/__dev/jobs" || url.startsWith("/__dev/jobs/")) return await handleJobs(req, res, url, website, backups);
 			if (url === "/__dev/gold" || url.startsWith("/__dev/gold/")) {
 				if (req.method !== "GET") fail(405, "Метод не поддерживается");
 				const data = url === "/__dev/gold" ? listArticles(website) : loadArticle(website, url.slice(12), resolveFile);
 				if (data.source && !data.ref) res.setHeader("ETag", version(data.source));
 				res.setHeader("Content-Type", types[".json"]);
 				return res.end(JSON.stringify(data));
+			}
+			if (req.method === "GET" || req.method === "HEAD") {
+				const route = pageRoute(url);
+				if (route.redirect) {
+					const query = req.url.indexOf("?");
+					const location = route.redirect + (query < 0 ? "" : req.url.slice(query));
+					return res.writeHead(302, {Location: location}).end();
+				}
+				url = route.file;
 			}
 			const kind = /^\/GoldSaucer\/[\w-]+\.html$/.test(url) ? "gold"
 				: /^\/DB\/Combo\/[A-Za-z0-9]+\.json$/.test(url) ? "combo"
@@ -122,11 +173,6 @@ function createServer(options, backupBase = __dirname) {
 					req.headers.origin !== "http://" + host || req.headers["content-type"] !== "application/json" ||
 					req.headers["x-devtools"] !== kind) fail(403, "Запись запрещена");
 			} else if (!["GET", "HEAD"].includes(req.method)) fail(405, "Метод не поддерживается");
-
-			if (url === "/DEVTools") return res.writeHead(302, {Location: "/DEVTools/"}).end();
-			if (url === "/DEVTools/") url += "DEVPage.html";
-			if (url.endsWith("/")) url += "index.html";
-			if (/^\/(?:(?:Page|GoldSaucer)\/)?[\w-]+$/.test(url)) url += ".html";
 
 			const parts = url.slice(1).split("/");
 			let root = website;
@@ -147,8 +193,13 @@ function createServer(options, backupBase = __dirname) {
 				return res.writeHead(204, {ETag: tag}).end();
 			}
 			res.setHeader("Content-Type", type);
-			if (reload && url.endsWith(".html") && req.method === "GET") {
-				return res.end(reload.inject(await fs.promises.readFile(file, "utf8"), url));
+			if (url.endsWith(".html") && req.method === "GET") {
+				const html = localPage(await fs.promises.readFile(file, "utf8"), url);
+				return res.end(reload ? reload.inject(html, url) : html);
+			}
+			if (url === "/DB/Menu/Menu.json" && req.method === "GET") {
+				const menu = await fs.promises.readFile(file, "utf8");
+				return res.end(menu.replace(/("link"\s*:\s*")\/"/g, '$1/index"'));
 			}
 			if (kind) {
 				const data = fs.readFileSync(file);
@@ -185,7 +236,7 @@ if (require.main === module) {
 	});
 	server.listen(options.port, "127.0.0.1", () => {
 		const url = "http://127.0.0.1:" + server.address().port + "/";
-		if (options.openBrowser) openBrowser(url + "DEVTools/");
-		console.log("DEVTools  " + url + "DEVTools/\nСайт      " + url + "\nCtrl+C — остановить сервер");
+		if (options.openBrowser) openBrowser(url);
+		console.log("DEVTools  " + url + "\nСайт      " + url + "index\nCtrl+C — остановить сервер");
 	});
 }

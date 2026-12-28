@@ -1,9 +1,15 @@
 "use strict";
 
 const $ = id => document.getElementById(id);
-const reasons = {manual: "Ручная копия", gold: "До сохранения Gold Saucer", combo: "До сохранения комбо", skills: "До сохранения умений", restore: "До восстановления"};
+const reasons = {manual: "Ручная копия", jobs: "До изменения профессии", gold: "До сохранения Gold Saucer", combo: "До сохранения комбо", skills: "До сохранения умений", restore: "До восстановления"};
 const dateFormat = new Intl.DateTimeFormat("ru-RU", {dateStyle: "short", timeStyle: "medium"});
 const pages = new Map();
+const options = [];
+const setPage = createJobPicker($("page"), value => {
+	if (pending || value === $("page").value) return;
+	setPage(value);
+	showPage();
+}, {title: "Страницы и профессии", entries: () => options});
 let inventory;
 let selected;
 let pending = false;
@@ -49,11 +55,11 @@ function buildPages() {
 	const unassigned = new Set([...known].filter(name => name.endsWith(".json")));
 	const previous = $("page").value;
 	pages.clear();
-	$("page").replaceChildren();
+	options.length = 0;
 	const labels = {"index.html": "Главная", "JobGuide.html": "Боевые профессии", "CraftingGatheringGuide.html": "Ремесло и сбор", "GoldSaucer.html": "Gold Saucer"};
-	const add = (name, title, files) => {
+	const add = (name, title, files, code) => {
 		pages.set(name, files);
-		$("page").add(new Option(title, name));
+		options.push(code ? {...JOBS[code], code, value: name} : {value: name, label: title, role: "Pages"});
 	};
 	for (const name of known) {
 		if (!name.endsWith(".html")) continue;
@@ -69,11 +75,13 @@ function buildPages() {
 				}
 			}
 		}
-		add(name, job ? code + " · " + job.name.replace(/([a-z])([A-Z])/g, "$1 $2") : labels[name] || name, files);
+		add(name, labels[name] || name, files, job?.code);
 	}
+	const system = ["Assets/js/Core/CoreJob.js", "sitemap.xml"].filter(name => known.has(name));
+	if (system.length) add("jobs", "Реестр профессий и карта сайта", system);
 	if (unassigned.size) add("shared", "Общие данные и меню", [...unassigned]);
 	const initial = pages.has("index.html") ? "index.html" : pages.keys().next().value;
-	$("page").value = pages.has(previous) ? previous : initial;
+	setPage(pages.has(previous) ? previous : initial || "");
 }
 
 function shared(name) {
@@ -106,7 +114,15 @@ function showPage() {
 		time.textContent = dateFormat.format(entry.date);
 		const heading = document.createElement("h3");
 		heading.textContent = entry.note || reasons[entry.reason];
-		row.append(time, heading);
+		const head = document.createElement("div");
+		head.className = "entry-head";
+		const remove = document.createElement("button");
+		remove.className = "delete-copy danger";
+		remove.textContent = "Удалить копию";
+		remove.setAttribute("aria-label", "Удалить копию от " + time.textContent + " · " + heading.textContent);
+		remove.onclick = () => confirmDelete(entry);
+		head.append(time, remove);
+		row.append(head, heading);
 		for (const file of entry.files) {
 			if (!names.includes(file.name)) continue;
 			const button = document.createElement("button");
@@ -122,6 +138,27 @@ function showPage() {
 	message(inventory.damaged.length ? "Не удалось прочитать записей истории: " + inventory.damaged.length : "", !!inventory.damaged.length);
 	controls();
 }
+
+function confirmDelete(entry) {
+	const dialog = $("delete-dialog");
+	$("delete-caption").textContent = dateFormat.format(entry.date) + " · " + (entry.note || reasons[entry.reason]);
+	$("delete-files").replaceChildren(...entry.files.map(file => {
+		const item = document.createElement("li");
+		item.textContent = file.name;
+		return item;
+	}));
+	$("confirm-delete").onclick = () => {
+		dialog.close();
+		run(async () => {
+			await request("/delete", {id: entry.id, token: entry.deleteToken});
+			await refresh();
+			message("Копия от " + dateFormat.format(entry.date) + " удалена. Файлы сайта не изменились.");
+		});
+	};
+	dialog.showModal();
+}
+
+$("cancel-delete").onclick = () => $("delete-dialog").close();
 
 async function refresh() {
 	inventory = await request();
@@ -183,6 +220,5 @@ $("restore").onclick = () => run(async () => {
 	message("Восстановлен " + name + ". Проверьте изменения в рабочей копии сайта.");
 });
 $("files").onchange = controls;
-$("page").onchange = showPage;
 $("refresh").onclick = () => run(refresh);
 run(refresh);

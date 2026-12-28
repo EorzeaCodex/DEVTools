@@ -1,6 +1,7 @@
 #create { display: flex; flex-wrap: wrap; align-items: end; gap: 14px; }
 #create label { display: grid; flex: 1 1 240px; min-width: 0; gap: 6px; color: var(--muted); font-size: 13px; }
-#create :is(input,select) { width: 100%; color: var(--ink); font-size: 14px; height: 39px; }
+#create #page { min-width: 0; width: 100%; color: var(--ink); font-size: 14px; padding-block: 4px; }
+#create input { width: 100%; color: var(--ink); font-size: 14px; height: 39px; }
 #files { margin: 18px 0 10px; }
 #files label { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; cursor: pointer; }
 #files label:has(:checked) { background: var(--selected); color: #d7d1ff; }
@@ -15,6 +16,15 @@
 #history h3 { font-size: 14px; margin: 3px 0 6px; }
 #history button { display: block; width: 100%; margin-top: 5px; padding: 7px 10px; font-size: 13px; text-align: left; font-weight: 500; overflow-wrap: anywhere; }
 #history small { float: right; color: var(--muted); }
+#history .entry-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px; }
+#history .delete-copy { width: auto; margin: 0; padding: 4px 7px; background: transparent; font-size: 12px; }
+#history .delete-copy:hover, #confirm-delete { color: #ffd5d1; background: #48262e; border-color: #88434c; }
+#confirm-delete:hover { background: #652f39; }
+#delete-dialog { box-sizing: border-box; width: min(490px, 94vw); color: var(--ink); overflow-wrap: anywhere; }
+#delete-dialog::backdrop { background: #070810bb; }
+#delete-dialog p { margin: 12px 0; }
+#delete-files { max-height: 32vh; overflow: auto; list-style: none; padding: 12px; background: var(--field); border-radius: var(--radius); font: 13px/1.7 Consolas, monospace; }
+#delete-dialog .actions { justify-content: flex-end; }
 #empty { padding: 64px 10px; text-align: center; }
 #filename { display: block; margin: 12px 0 18px; color: var(--accent); overflow-wrap: anywhere; }
 .versions { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0,1fr)); }

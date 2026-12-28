@@ -8,6 +8,8 @@
 		<link rel="icon" href="/Assets/images/icon/icon-32x32.png" />
 		<link rel="stylesheet" href="/Assets/css/style.min.css" />
 		<link rel="stylesheet" href="../Shared/style.css" />
+		<link rel="stylesheet" href="../Shared/professions.css">
+		<link rel="stylesheet" href="../Shared/job-picker.css">
 		<link rel="stylesheet" href="editor.css" />
 		<script defer src="../Shared/navigation.js"></script>
 		<script defer src="/Assets/js/config.js"></script>
@@ -15,6 +17,8 @@
 		<script defer src="/Assets/js/Core/CoreDB.js"></script>
 		<script defer src="/Assets/js/Core/CoreCombo.js"></script>
 		<script defer src="validation.js"></script>
+		<script defer src="../Shared/professions.js"></script>
+		<script defer src="../Shared/job-picker.js"></script>
 		<script defer src="editor.js"></script>
 	</head>
 	<body class="dev" data-tool="combo">
@@ -22,7 +26,7 @@
 			<header class="page-head">
 				<h1>Конструктор комбо</h1>
 				<div class="actions">
-					<select id="job" aria-label="Профессия"></select>
+					<button type="button" id="job">Выбрать профессию</button>
 					<button id="undo" disabled>Отменить</button>
 					<button id="redo" disabled>Повторить</button>
 					<button id="copy" disabled>Копировать JSON</button>
