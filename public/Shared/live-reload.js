@@ -4,7 +4,10 @@
 	const resources = new Set([decodeURIComponent(page)]);
 	function remember(address) {
 		const url = new URL(address, location.href);
-		if (url.origin === location.origin) resources.add(decodeURIComponent(url.pathname));
+		if (url.origin === location.origin) {
+			const path = decodeURIComponent(url.pathname);
+			resources.add(path.replace(/^\/__dev\/gold\//, "/GoldSaucer/"));
+		}
 	}
 	// Включает динамические запросы CoreDB, импорты модулей и изображения.
 	for (const script of document.scripts) if (script.src) remember(script.src);
@@ -31,9 +34,10 @@
 		if (reset) return reloadPage();
 		const relevant = files.filter(file => resources.has(file));
 		// После собственного сохранения оставляем выбранный блок и историю отмены.
-		if (document.body.dataset.tool === "combo" && relevant.length === 1 && relevant[0].startsWith("/DB/Combo/")) {
+		const current = window.isCurrentArticle || window.isCurrentSkillFile || window.isCurrentCombo;
+		if (current && relevant.length === 1 && /^\/(?:DB\/(Combo|Skills)|GoldSaucer)\//.test(relevant[0])) {
 			const response = await fetch(relevant[0], {method: "HEAD"});
-			if (response.ok && window.isCurrentCombo?.(relevant[0], response.headers.get("ETag"))) return;
+			if (response.ok && current(relevant[0], response.headers.get("ETag"))) return;
 		}
 		if (relevant.some(file => !file.endsWith(".css"))) return reloadPage();
 		for (const link of document.querySelectorAll('link[rel="stylesheet"]')) {

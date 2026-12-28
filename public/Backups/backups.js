@@ -1,7 +1,7 @@
 "use strict";
 
 const $ = id => document.getElementById(id);
-const reasons = {manual: "Ручная копия", combo: "До сохранения комбо", restore: "До восстановления"};
+const reasons = {manual: "Ручная копия", gold: "До сохранения Gold Saucer", combo: "До сохранения комбо", skills: "До сохранения умений", restore: "До восстановления"};
 const dateFormat = new Intl.DateTimeFormat("ru-RU", {dateStyle: "short", timeStyle: "medium"});
 const pages = new Map();
 let inventory;

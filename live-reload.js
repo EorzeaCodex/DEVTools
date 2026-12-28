@@ -41,7 +41,7 @@ function liveReload(server, {website, tools, cdn}) {
 
 	server.once("listening", () => {
 		watch(website, "/", false);
-		for (const dir of ["Assets/js", "Assets/css", "Assets/images", "DB", "Page"]) {
+		for (const dir of ["Assets/js", "Assets/css", "Assets/images", "DB", "Page", "GoldSaucer"]) {
 			watch(path.join(website, dir), "/" + dir + "/");
 		}
 		watch(tools, "/DEVTools/");

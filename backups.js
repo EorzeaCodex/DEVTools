@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 
-const allowed = /^(?:(?:Page\/)?[\w-]+\.html|DB\/(?:[\w-]+\/){0,2}[\w-]+\.json)$/;
+const allowed = /^(?:(?:(?:Page|GoldSaucer)\/)?[\w-]+\.html|DB\/(?:[\w-]+\/){0,2}[\w-]+\.json)$/;
 const validId = /^\d{13}-[a-f0-9]{16}$/;
 const digest = data => crypto.createHash("sha256").update(data).digest("hex");
 
@@ -33,7 +33,7 @@ function listFiles(root, prefix = "") {
 	for (const item of fs.readdirSync(root, {withFileTypes: true})) {
 		const name = prefix + item.name;
 		if (item.isFile() && allowed.test(name)) names.push(name);
-		if (item.isDirectory() && (name === "Page" || name === "DB" || /^DB\/[\w-]+(?:\/[\w-]+)?$/.test(name))) {
+		if (item.isDirectory() && (name === "Page" || name === "GoldSaucer" || name === "DB" || /^DB\/[\w-]+(?:\/[\w-]+)?$/.test(name))) {
 			names.push(...listFiles(path.join(root, item.name), name + "/"));
 		}
 	}

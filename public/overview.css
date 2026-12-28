@@ -1,4 +1,4 @@
-#tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 24px; }
+#tools { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; margin-bottom: 24px; }
 .tool-link {
 	--tone: #b1a3ff;
 	--glow: #51418e;
@@ -16,6 +16,7 @@
 	color: var(--ink);
 	overflow: hidden;
 }
+.tool-link.abilities { --tone: #ffa8cf; --glow: #85355c; --art: url("Shared/abilities.svg"); }
 .tool-link.backups { --tone: #91c5ff; --glow: #254f8f; --art: url("Shared/backups.svg"); }
 .tool-link.skills { --tone: #73e5d6; --glow: #145956; --art: url("Shared/skills.svg"); }
 .tool-link.gs { --tone: #ffd594; --glow: #75441b; --art: url("Shared/gs.svg"); }
@@ -30,7 +31,7 @@
 .tool-link svg { position: absolute; top: 20px; right: 20px; color: var(--tone); }
 .tool-link strong { font-size: 19px; line-height: 1.25; }
 .tool-link span { font-size: 13px; color: #c3c6d6; margin-top: 5px; }
-#roles, #no-jobs, #radii { margin-top: 16px; }
+#roles, #no-jobs { margin-top: 16px; }
 .role { display: grid; grid-template-columns: 170px 1fr; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }
 .role:last-child { padding-bottom: 0; }
 .role h3 { font-size: 14px; font-weight: 500; color: #d3d5e0; }
@@ -41,7 +42,7 @@
 .Craft { --role: #efbe79; }
 .Gathering { --role: #63cfda; }
 .role div { display: flex; flex-wrap: wrap; gap: 7px; }
-.role a, #radii button {
+.role a {
 	display: flex;
 	align-items: center;
 	gap: 8px;
@@ -53,17 +54,16 @@
 	padding: 4px 8px 4px 5px;
 }
 .role a { width: 68px; }
-.role a:hover, #radii button:hover { border-color: var(--role, var(--accent)); background: #303342; }
-#radii { display: grid; grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); gap: 8px; }
-#radii button { padding: 9px 4px; justify-content: center; }
-#radii img { width: 24px; }
+.role a:hover { border-color: var(--role, var(--accent)); background: #303342; }
 @media (min-width: 961px) and (max-width: 1150px), (max-width: 800px) {
 	.tool-link { padding-inline: 14px; justify-content: start; }
 	.tool-link strong { font-size: 17px; }
 	.role { grid-template-columns: 145px 1fr; }
 }
-@media (min-width: 701px) and (max-width: 1260px) {
-	#tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 701px) and (max-width: 1460px) {
+	#tools { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+	.tool-link { grid-column: span 2; }
+	.tool-link:nth-last-child(-n+2) { grid-column: span 3; }
 }
 @media (max-width: 700px) {
 	#tools { grid-template-columns: 1fr; gap: 10px; margin-bottom: 16px; }

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ru">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="robots" content="noindex">
+	<link rel="icon" href="/Assets/images/icon/icon-32x32.png">
+	<title>Редактор умений · DEVTools</title>
+	<link rel="stylesheet" href="../Shared/style.css">
+	<link rel="stylesheet" href="editor.css">
+	<script defer src="../Shared/navigation.js"></script>
+	<script defer src="/Assets/js/config.js"></script>
+	<script defer src="/Assets/js/Core/CoreJob.js"></script>
+	<script defer src="/Assets/js/Core/CoreDB.js"></script>
+	<script defer src="model.js"></script>
+	<script defer src="editor.js"></script>
+</head>
+<body class="dev" data-tool="abilities">
+	<main class="desk">
+		<header class="page-head">
+			<div>
+				<h1>Редактор умений</h1>
+				<p id="source" class="hint"></p>
+			</div>
+			<div class="actions">
+				<button id="download" disabled>Скачать JSON</button>
+				<button class="primary" id="save" disabled>Сохранить в DB</button>
+			</div>
+		</header>
+		<div class="bar toolbar">
+			<select id="job" aria-label="Профессия или общая база"></select>
+			<p id="status" role="status" class="hint">Загружаю умения…</p>
+		</div>
+		<div id="workspace" hidden>
+			<section class="preview" aria-label="Предпросмотр на сайте">
+				<div tabindex="0" class="scroll"><table><thead id="columns"></thead><tbody id="preview"></tbody></table></div>
+			</section>
+			<div class="layout">
+				<section class="panel library">
+					<div class="bar">
+						<h2>Умения <span class="count" id="total"></span></h2>
+						<button id="changed" aria-pressed="false">Правки · 0</button>
+					</div>
+					<input type="search" class="find" id="query" placeholder="Название, ключ или эффект" aria-label="Поиск умений">
+					<select id="group" aria-label="Раздел"></select>
+					<div id="list"></div>
+				</section>
+				<section class="panel record">
+					<div class="bar">
+						<div class="actions"><img id="icon" alt="" width="44" height="44">
+							<div><h2 id="title"></h2><code id="key"></code></div>
+						</div>
+						<div class="actions">
+							<button id="undo" disabled>Отменить</button>
+							<button id="redo" disabled>Повторить</button>
+							<button id="reset" disabled>Сбросить строку</button>
+						</div>
+					</div>
+					<p class="hint" id="shared" hidden></p>
+					<div id="fields"></div>
+					<details id="assets">
+						<summary>Иконка и задание на получение</summary>
+						<div id="links"></div>
+					</details>
+					<p id="error" class="error" role="alert"></p>
+				</section>
+			</div>
+		</div>
+	</main>
+	<dialog id="picker">
+		<div class="bar"><h2>Иконки умений</h2><button id="close">Закрыть</button></div>
+		<input type="search" id="icon-query" class="find" aria-label="Поиск иконок" placeholder="Название умения или профессии">
+		<div id="tiles"></div>
+	</dialog>
+	<dialog id="review">
+		<h2>Сохранить изменения?</h2>
+		<p class="hint" id="destination"></p>
+		<div id="changes"></div>
+		<p>Предыдущая версия останется в разделе «Копии».</p>
+		<div class="actions"><button id="cancel">Вернуться</button><button id="confirm" class="primary">Сохранить в DB</button></div>
+	</dialog>
+</body>
+</html>

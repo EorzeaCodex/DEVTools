@@ -1,45 +1,82 @@
 <!doctype html>
 <html lang="ru">
-	<head>
-		<meta charset="UTF-8" />
-		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<meta name="robots" content="noindex" />
-		<title>Gold Saucer | DEVTools · FFXIV RU</title>
-		<link rel="icon" href="/Assets/images/icon/icon-32x32.png" />
-		<link rel="stylesheet" href="/Assets/css/style.min.css" />
-		<link rel="stylesheet" href="/Assets/css/GoldSaucer.min.css" />
-		<link rel="stylesheet" href="../Shared/style.css" />
-		<link rel="stylesheet" href="editor.css" />
-		<script defer src="../Shared/navigation.js"></script>
-		<script defer src="editor.js"></script>
-	</head>
-	<body class="dev" data-tool="gs">
-		<main class="desk">
-			<header class="page-head">
-				<h1>Gold Saucer</h1>
-				<button class="primary" onclick="showExport()">Экспорт HTML</button>
-			</header>
-			<div class="studio">
-				<aside class="sidebar-left panel">
-					<div class="bar"><h2>Библиотека блоков</h2></div>
-					<div id="sidebar-btns"></div>
-				</aside>
-				<section class="panel">
-					<div class="bar"><h2>Статья</h2><span class="hint">Нажмите на текст или изображение для правки</span></div>
-					<div class="canvas-area">
-						<div id="editor-canvas" class="gs_wrapper"></div>
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="robots" content="noindex">
+	<title>Gold Saucer | DEVTools · FFXIV RU</title>
+	<link rel="icon" href="/Assets/images/icon/icon-32x32.png">
+	<link rel="stylesheet" href="../Shared/style.css">
+	<link rel="stylesheet" href="studio.css">
+	<script defer src="../Shared/navigation.js"></script>
+	<script defer src="article.js"></script>
+	<script defer src="templates.js"></script>
+	<script defer src="studio.js"></script>
+</head>
+<body class="dev" data-tool="gs">
+	<main class="desk">
+		<header class="page-head">
+			<div><h1>Gold Saucer</h1><p id="file" class="hint">Редактор статей</p></div>
+			<div class="actions">
+				<a href="builder.html" target="_blank" rel="noopener">Конструктор ↗</a>
+				<button id="import">Импорт HTML</button><input id="upload" type="file" accept=".html" hidden>
+				<button id="download" disabled>Скачать HTML</button>
+				<button id="save" class="primary" disabled>Сохранить на сайт</button>
+			</div>
+		</header>
+		<div class="bar filter">
+			<div class="actions">
+				<select id="page" aria-label="Статья" disabled><option>Загружаю статьи…</option></select>
+				<button id="refresh" title="Перечитать файл с диска">Обновить</button>
+				<button id="preview" disabled>Вся статья</button>
+			</div>
+			<p id="status" role="status" class="hint"></p>
+		</div>
+		<p class="notice" id="mode" hidden></p>
+		<div id="workspace" hidden>
+			<aside class="panel outline">
+				<div class="bar"><h2>Содержание <span class="count" id="count"></span></h2></div>
+				<input class="find" type="search" id="search" placeholder="Поиск по статье" aria-label="Поиск по статье">
+				<div id="list"></div>
+			</aside>
+			<section class="panel work">
+				<div class="bar">
+					<h2 id="heading"></h2>
+					<div class="actions">
+						<button id="undo">Отменить</button><button id="redo">Повторить</button>
+						<button id="prev" aria-label="Переместить выше" title="Выше">↑</button>
+						<button id="next" aria-label="Переместить ниже" title="Ниже">↓</button>
+						<button id="remove" class="danger">Удалить</button>
 					</div>
-				</section>
-			</div>
-		</main>
-		<dialog class="code-modal" id="code-modal" aria-label="Экспорт HTML">
-			<div class="code-modal-content">
-				<div class="modal-header">
-					<strong class="modal-title">HTML</strong>
-					<div class="actions"><button id="copy-html" class="primary">Копировать HTML</button><button onclick="closeExport()">Закрыть</button></div>
 				</div>
-				<textarea id="export-code" readonly spellcheck="false"></textarea>
-			</div>
-		</dialog>
-	</body>
+				<iframe id="sample" title="Предпросмотр блока" sandbox="allow-same-origin" referrerpolicy="no-referrer"></iframe>
+				<div class="bar editbar">
+					<div class="actions"><button id="visual" aria-pressed="true">Поля</button><button id="html" aria-pressed="false">HTML блока</button></div>
+					<button id="add">＋ Добавить блок</button>
+				</div>
+				<div id="fields"></div>
+				<div id="raw" hidden>
+					<textarea id="code" spellcheck="false" aria-label="HTML блока"></textarea>
+					<div class="actions"><button id="apply" class="primary">Применить HTML</button><button id="revert">Сбросить HTML</button></div>
+				</div>
+				<p id="error" class="error" role="alert"></p>
+			</section>
+		</div>
+	</main>
+	<dialog id="library">
+		<div class="bar"><h2>Вставить после блока</h2><button data-close>Закрыть</button></div>
+		<div id="templates"></div>
+	</dialog>
+	<dialog id="full">
+		<div class="bar"><h2>Предпросмотр статьи</h2><button data-close>Закрыть</button></div>
+		<iframe title="Предпросмотр статьи" id="document" sandbox="allow-same-origin" referrerpolicy="no-referrer"></iframe>
+	</dialog>
+	<dialog id="review">
+		<h2>Сохранить изменения?</h2>
+		<p id="destination"></p>
+		<div id="diff"></div>
+		<p class="hint">Предыдущая версия останется в разделе «Копии».</p>
+		<div class="actions"><button data-close>Вернуться</button><button id="confirm" class="primary">Сохранить на сайт</button></div>
+	</dialog>
+</body>
 </html>

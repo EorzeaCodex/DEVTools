@@ -1,6 +1,7 @@
 (() => {
 	const icons = {
 		home: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+		abilities: "M13 4H4v16h16v-9 M9 15l4-1 9-9-3-3-9 9z M17 4l3 3",
 		combo: "M3 5h6v6H3z M15 13h6v6h-6z M9 8h6q3 0 3 3v2 M6 11v5h5m-2-2 2 2-2 2",
 		skills: "M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5",
 		gs: "M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6 M9 16h4",
@@ -13,9 +14,10 @@
 	const icon = key => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[key]}"/></svg>`;
 	const tools = [
 		["home", "Обзор", "DEVPage.html"],
+		["abilities", "Умения", "SkillEditor/index.html", "Редактор умений", "Параметры, иконки и эффекты"],
 		["combo", "Комбо", "ComboEditor/index.html", "Конструктор комбо", "Цепочки умений и экспорт JSON"],
 		["skills", "Иконки умений", "SkillViewer/index.html", "Иконки умений", "Поиск и копирование ссылок"],
-		["gs", "Gold Saucer", "GSEditor/index.html", "Gold Saucer", "Редактор статей и экспорт HTML"],
+		["gs", "Gold Saucer", "GSEditor/index.html", "Gold Saucer", "Статьи, иллюстрации и таблицы"],
 		["backups", "Копии", "Backups/index.html", "Резервные копии", "Сравнение версий и откат файлов"],
 	];
 	const site = [

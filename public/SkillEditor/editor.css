@@ -1,0 +1,92 @@
+#source, #key { font: 12px/1.6 Consolas, monospace; color: var(--muted); overflow-wrap: anywhere; }
+.toolbar { margin-bottom: 16px; }
+#job { min-width: min(280px, 100%); font-weight: 600; }
+#status[data-state=ok] { color: #87e2bc; }
+#status[data-state=dirty], #shared { color: #ffd594; }
+#status[data-state=error] { color: #ffaaa6; }
+.layout { display: grid; grid-template-columns: minmax(245px, 26%) 1fr; gap: 18px; align-items: start; }
+.layout .record { margin-top: 0; }
+.library { display: grid; gap: 10px; }
+.library .find, #picker .find { width: 100%; }
+#list { overflow: auto; max-height: clamp(345px, 52vh, 735px); scrollbar-width: thin; }
+#list button { display: flex; width: 100%; align-items: center; gap: 10px; text-align: left; padding: 8px; border: 1px solid transparent; background: transparent; }
+#list button:hover, #tiles button:hover { background: #232631; border-color: var(--line); }
+#list button[aria-current] { background: var(--selected); color: #ded8ff; border-color: #605791; }
+#list span, #title, #tiles button { min-width: 0; overflow-wrap: anywhere; }
+#list small { display: block; color: var(--muted); font-weight: 400; }
+#list [data-edited]::after { content: ""; flex: none; margin-left: auto; border: 4px solid #ffca7e; border-radius: 50%; }
+#icon, #list img, #tiles img { flex: none; border-radius: 6px; background: #12141c; box-shadow: 0 1px 3px #0007; }
+#changed, .record button { font-size: 13px; padding: 7px 10px; }
+#key { color: var(--accent); }
+.record .bar { padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+#shared, #picker input, #review p { margin: 14px 0; }
+#fields, #links { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
+.record label { display: grid; gap: 5px; font-size: 13px; color: #bdc1d5; align-content: end; }
+.record label :is(input,textarea,select) { width: 100%; font-size: 14px; color: var(--ink); }
+.record textarea { resize: vertical; min-height: 136px; line-height: 1.6; }
+.record [aria-invalid] { border-color: #fa9292; }
+.record .wide { grid-column: span 2; }
+.record .full, #links label { grid-column: 1/-1; }
+.record label .actions { flex-wrap: nowrap; }
+.record .actions input { flex: 1; }
+.mp-field { display: grid; align-content: end; gap: 5px; }
+.mp-field label { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+.mp-field label input { margin: 0; width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
+.mp-field > span { padding: 8px 12px; color: var(--muted); border: 1px dashed var(--line); border-radius: var(--radius); }
+.area-picker { min-width: 0; margin: 0; border: 0; padding: 0; }
+.area-picker legend { padding: 0; margin-bottom: 6px; color: #bdc1d5; font-size: 13px; }
+.area-picker > div { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; }
+.area-picker label { position: relative; justify-items: center; align-content: center; cursor: pointer; gap: 4px; padding: 7px 0 5px; background: var(--field); border: 1px solid var(--line); border-radius: var(--radius); font-size: 12px; }
+.area-picker label input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; }
+.area-picker img { background: #e6e3d3; border-radius: 6px; }
+.area-picker label:hover { border-color: #8e83e7; }
+.area-picker label:has(:checked) { background: var(--selected); color: var(--accent); border-color: var(--accent); font-weight: 700; }
+.area-picker label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 1090px) {
+	.area-picker > div { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+#assets { margin-top: 16px; color: var(--accent); }
+#error:not(:empty) { margin-top: 12px; }
+#picker, #review { color: var(--ink); width: min(660px, 88vw); box-sizing: border-box; }
+dialog::backdrop { background: #070811bb; }
+#tiles, #changes { overflow: auto; max-height: 52vh; }
+#tiles { display: grid; grid-template-columns: repeat(auto-fill,minmax(112px,1fr)); gap: 8px; }
+#tiles button { display: grid; align-content: start; justify-items: center; gap: 7px; font-size: 12px; }
+#tiles p { grid-column: 1/-1; }
+#changes section { padding: 12px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+#changes p { margin: 8px 0 2px; color: var(--muted); }
+#changes del, #changes ins { display: block; color: #ffb6ab; white-space: pre-wrap; text-decoration: none; }
+#changes ins { color: #95e9bf; }
+#review .actions { justify-content: end; }
+
+/* Та же разметка CoreDB, с изолированными стилями таблицы. */
+.preview { padding: 9px; background: #e6e3d3; color: #54525c; margin-bottom: 18px; border-radius: 12px; }
+.scroll { overflow: auto; color-scheme: light; }
+.preview table { width: 100%; min-width: 885px; font: 12px/1.4 "Segoe UI", sans-serif; border-spacing: 2px; }
+.preview th { padding: 6px; background: #555f9d; border-radius: 4px; color: white; font-weight: 600; }
+.preview td { padding: 6px; text-align: center; }
+.preview .skill, .preview .content { text-align: left; }
+.preview .content { width: 29%; min-width: 205px; overflow-wrap: anywhere; }
+.preview .skill { width: 19%; min-width: 150px; overflow-wrap: anywhere; }
+.preview .skill_wrapper, .preview .jobclass_wrapper, .preview .range, .preview .radius { display: flex; align-items: center; gap: 5px; }
+.preview .jobclass_wrapper, .preview .range, .preview .radius { justify-content: center; white-space: nowrap; }
+.preview img { display: block; max-width: 100%; }
+.preview .skill img { width: 42px; max-width: none; border-radius: 5px; box-shadow: 0 1px 3px #0008; }
+.preview .jobclass img { width: 30px; max-width: none; }
+.preview a, .preview .blu_number { color: #a64e05; font-size: 11px; font-weight: 600; text-decoration: none; }
+@media (max-width: 1190px) {
+	#fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 740px) {
+	.layout { grid-template-columns: minmax(0, 1fr); }
+	#list { max-height: 194px; }
+	#fields { gap: 12px 8px; }
+	.preview table { min-width: 0; }
+	.preview thead { display: none; }
+	.preview tr { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+	.preview td { text-align: left; overflow-wrap: anywhere; }
+	.preview td[data-label]::before { content: attr(data-label); display: block; font-weight: 600; color: #555f9d; }
+	.preview .skill, .preview .content { width: auto; min-width: 0; grid-column: 1/-1; }
+	.preview .range, .preview .radius, .preview .jobclass_wrapper { justify-content: start; }
+	.preview .content { border-top: 1px solid #c6c1af; }
+}

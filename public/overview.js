@@ -1,12 +1,12 @@
 const roles = {
-	Tank: "Танки",
-	Healer: "Лекари",
-	MeleeDPS: "Ближний бой",
-	PhysicalDPS: "Дальний бой",
-	MagicalDPS: "Магический бой",
-	LimitedJob: "Ограниченные",
-	Craft: "Ремесленники",
-	Gathering: "Собиратели",
+	Tank: "Tank",
+	Healer: "Healer",
+	MeleeDPS: "Melee DPS",
+	PhysicalDPS: "Physical Ranged DPS",
+	MagicalDPS: "Magical Ranged DPS",
+	LimitedJob: "Limited Job",
+	Craft: "Crafters",
+	Gathering: "Gatherers",
 };
 
 const groups = new Map();
@@ -14,7 +14,7 @@ for (const [code, job] of Object.entries(JOBS)) {
 	if (!groups.has(job.role)) {
 		const group = document.createElement("section");
 		group.className = "role " + job.role;
-		group.innerHTML = `<h3>${roles[job.role] || job.role}</h3><div></div>`;
+		group.innerHTML = `<h3 lang="en">${roles[job.role] || job.role}</h3><div></div>`;
 		groups.set(job.role, group);
 		document.getElementById("roles").append(group);
 	}
@@ -48,19 +48,3 @@ function filterJobs() {
 }
 query.addEventListener("input", filterJobs);
 filterJobs();
-
-const statusLabel = document.getElementById("radius-status");
-for (let i = 1; i <= 10; i++) {
-	const code = "R" + i;
-	const button = document.createElement("button");
-	button.innerHTML = `<img src="/Assets/images/DoWDoM/Radius/${code}.png" alt="">${code}`;
-	button.onclick = async () => {
-		try {
-			await navigator.clipboard.writeText(code);
-			statusLabel.textContent = "Скопировано · " + code;
-		} catch {
-			statusLabel.textContent = "Скопируйте вручную · " + code;
-		}
-	};
-	document.getElementById("radii").append(button);
-}

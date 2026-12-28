@@ -8,6 +8,10 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const {validateCombo} = require("./public/ComboEditor/validation.js");
 
+const {listArticles, loadArticle} = require("./gold-saucer");
+const GSArticle = require("./public/GSEditor/article");
+const SkillData = require("./public/SkillEditor/model");
+
 const types = {
 	".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
 	".js": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8",
@@ -36,7 +40,7 @@ function resolveFile(root, parts) {
 	return file;
 }
 
-async function saveCombo(req, file, backups) {
+async function saveDatabase(req, file, backups, url, kind) {
 	const chunks = [];
 	let size = 0;
 	for await (const chunk of req) {
@@ -44,20 +48,30 @@ async function saveCombo(req, file, backups) {
 		if (size > 512 * 1024) fail(413, "Слишком большой файл");
 		chunks.push(chunk);
 	}
-	const json = Buffer.concat(chunks).toString("utf8");
+	let json = Buffer.concat(chunks).toString("utf8");
 	const current = fs.readFileSync(file);
 	if (req.headers["if-match"] !== version(current)) {
 		fail(412, "Файл изменился на диске. Скачайте черновик и сравните обе версии.");
 	}
-	const original = JSON.parse(current.toString("utf8").replace(/^\uFEFF/, ""));
+	const source = current.toString("utf8").replace(/^\uFEFF/, "");
 	try {
-		validateCombo(JSON.parse(json), original);
+		const data = JSON.parse(json);
+		if (kind === "gold") {
+			if (typeof data?.body !== "string") fail(422, "Ожидается содержимое статьи");
+			json = GSArticle.replace(current.toString("utf8"), data.body);
+		} else {
+			const original = JSON.parse(source);
+			if (kind === "skills") {
+				SkillData.validate(data, original);
+				json = (current[0] === 0xef ? "\uFEFF" : "") + SkillData.serialize(data, source);
+			} else validateCombo(data, original);
+		}
 	} catch (error) {
 		fail(422, error instanceof SyntaxError ? "Некорректный JSON" : error.message);
 	}
 	// Синхронный участок исключает чередование двух сохранений внутри процесса.
 	if (!current.equals(Buffer.from(json))) {
-		const backup = backups.snapshot(["DB/Combo/" + path.basename(file)], "combo");
+		const backup = backups.snapshot([url.slice(1)], kind);
 		if ('"' + backup.files[0].hash + '"' !== version(current) || !fs.readFileSync(file).equals(current)) {
 			fail(412, "Файл изменился на диске. Обновите редактор.");
 		}
@@ -92,17 +106,27 @@ function createServer(options, backupBase = __dirname) {
 			if (url === "/__dev/backups" || url.startsWith("/__dev/backups/")) {
 				return await backups.handle(req, res, url);
 			}
+			if (url === "/__dev/gold" || url.startsWith("/__dev/gold/")) {
+				if (req.method !== "GET") fail(405, "Метод не поддерживается");
+				const data = url === "/__dev/gold" ? listArticles(website) : loadArticle(website, url.slice(12), resolveFile);
+				if (data.source && !data.ref) res.setHeader("ETag", version(data.source));
+				res.setHeader("Content-Type", types[".json"]);
+				return res.end(JSON.stringify(data));
+			}
+			const kind = /^\/GoldSaucer\/[\w-]+\.html$/.test(url) ? "gold"
+				: /^\/DB\/Combo\/[A-Za-z0-9]+\.json$/.test(url) ? "combo"
+				: /^\/DB\/Skills\/(?:[A-Za-z0-9]+\/)?[A-Za-z0-9]+\.json$/.test(url) ? "skills" : null;
 			const write = req.method === "PUT";
 			if (write) {
-				if (!/^\/DB\/Combo\/[A-Za-z0-9]+\.json$/.test(url) ||
+				if (!kind ||
 					req.headers.origin !== "http://" + host || req.headers["content-type"] !== "application/json" ||
-					req.headers["x-devtools"] !== "combo") fail(403, "Запись запрещена");
+					req.headers["x-devtools"] !== kind) fail(403, "Запись запрещена");
 			} else if (!["GET", "HEAD"].includes(req.method)) fail(405, "Метод не поддерживается");
 
 			if (url === "/DEVTools") return res.writeHead(302, {Location: "/DEVTools/"}).end();
 			if (url === "/DEVTools/") url += "DEVPage.html";
 			if (url.endsWith("/")) url += "index.html";
-			if (/^\/(?:Page\/)?[\w-]+$/.test(url)) url += ".html";
+			if (/^\/(?:(?:Page|GoldSaucer)\/)?[\w-]+$/.test(url)) url += ".html";
 
 			const parts = url.slice(1).split("/");
 			let root = website;
@@ -112,21 +136,21 @@ function createServer(options, backupBase = __dirname) {
 			} else if (parts[0] === "CDN" && cdn && parts[1] === "data") {
 				root = cdn;
 				parts.shift();
-			} else if (!/^\/(Assets\/(js|css|images)\/|DB\/|Page\/|[\w-]+\.html$|manifest\.json$)/.test(url)) {
+			} else if (!/^\/(Assets\/(js|css|images)\/|DB\/|GoldSaucer\/[\w-]+\.html$|Page\/|[\w-]+\.html$|manifest\.json$)/.test(url)) {
 				fail(404, "Файл не найден");
 			}
 			const type = types[path.extname(url).toLowerCase()];
 			if (!type) fail(404, "Файл не найден");
 			const file = resolveFile(root, parts);
 			if (write) {
-				const tag = await saveCombo(req, file, backups);
+				const tag = await saveDatabase(req, file, backups, url, kind);
 				return res.writeHead(204, {ETag: tag}).end();
 			}
 			res.setHeader("Content-Type", type);
 			if (reload && url.endsWith(".html") && req.method === "GET") {
 				return res.end(reload.inject(await fs.promises.readFile(file, "utf8"), url));
 			}
-			if (url.startsWith("/DB/Combo/")) {
+			if (kind) {
 				const data = fs.readFileSync(file);
 				res.setHeader("ETag", version(data));
 				return res.end(data);
