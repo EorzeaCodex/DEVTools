@@ -81,7 +81,8 @@ const SkillData = (() => {
 	function serialize(data, source) {
 		const indent = source.match(/\n([ \t]+)"/)?.[1] || "\t";
 		const eol = source.includes("\r\n") ? "\r\n" : "\n";
-		return JSON.stringify(data, null, indent).replaceAll("\n", eol) + (source.endsWith("\n") ? eol : "");
+		const bom = source.startsWith("\uFEFF") ? "\uFEFF" : "";
+		return bom + JSON.stringify(data, null, indent).replaceAll("\n", eol) + (source.endsWith("\n") ? eol : "");
 	}
 
 	return {labels, radii, supportsMP, setMP, isSkill, forJob, check, validate, serialize};

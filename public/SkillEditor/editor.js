@@ -3,7 +3,7 @@
 function createSkillEditor(prefix = "") {
 	const $ = id => document.getElementById(prefix + id);
 	const scoped = Boolean(prefix);
-	let view;
+	let view, snapshotSE, pairsSE, reviewsSE, reviewEffect, updateGuidePage;
 	const {labels, forJob, isSkill, check, serialize} = SkillData;
 	const el = (tag, text) => {
 		const node = document.createElement(tag);
@@ -48,14 +48,22 @@ function createSkillEditor(prefix = "") {
 		$("save").disabled = true;
 		$("source").textContent = "";
 		status("");
-		path = tag = undefined;
+		path = tag = snapshotSE = pairsSE = undefined;
 		dirty.clear();
 		past.length = future.length = 0;
 	}
 
 	function arrange() {
 		// Это лишь представление общей базы. Не перенумеровываем чужие строки.
-		if (scoped) return {output: data, changes: new Map(), mapping: new Map(view.keys.map(k => [k, k]))};
+		if (scoped) {
+			const changes = new Map();
+			for (const [i, k] of order.entries()) {
+				if (view.keys[i] === k) continue;
+				const from = view.keys.filter(item => group(item) === group(k)).indexOf(k) + 1;
+				changes.set(k, "№" + from + " → №" + (siblings(k).indexOf(k) + 1));
+			}
+			return {output: data, changes, mapping: new Map(order.map(k => [k, k]))};
+		}
 		return SkillOrder.arrange(data, order);
 	}
 
@@ -75,6 +83,8 @@ function createSkillEditor(prefix = "") {
 			const missing = keys.find(k => !isSkill(db[k]));
 			if (missing) throw Error("Нет записи «" + missing + "» в " + url);
 			if (!keys.length) throw Error("Нет записей умений в " + url);
+			snapshotSE = pairsSE = undefined;
+			$("se-load").hidden = true;
 			view = context;
 			code = id;
 			path = url;
@@ -95,7 +105,7 @@ function createSkillEditor(prefix = "") {
 			past.length = future.length = 0;
 			onlyChanged = false;
 			$("query").value = "";
-			order = SkillOrder.keys(db);
+			order = scoped ? view.keys : SkillOrder.keys(db);
 			layout = arrange();
 			$("group").replaceChildren(new Option("Все разделы", ""));
 			updateList();
@@ -114,10 +124,11 @@ function createSkillEditor(prefix = "") {
 	}
 
 	function updateList() {
+		matchGuide();
 		const scroll = $("list").scrollTop;
 		buttons.clear();
 		$("list").replaceChildren();
-		const keys = view?.keys || SkillOrder.keys(layout.output);
+		const keys = scoped ? order : SkillOrder.keys(layout.output);
 		const previous = $("group").value;
 		$("group").replaceChildren(new Option("Все разделы", ""));
 		const available = new Set(keys.map(group));
@@ -253,6 +264,12 @@ function createSkillEditor(prefix = "") {
 			content,
 			number: Math.max(0, ...items.map(k => Number(data[k].number) || 0)) + 1,
 		});
+		stageAddition(template, id, row, position);
+		$("add-dialog").close();
+		if (!row.content) $("field-content")?.focus();
+	}
+
+	function stageAddition(template, id, row, position) {
 		const next = SkillOrder.insert(data, template, id, row);
 		// Вставка не должна отменять более ранние перемещения в том же черновике.
 		const active = new Set([...order, id]);
@@ -264,11 +281,65 @@ function createSkillEditor(prefix = "") {
 		drafts = {...drafts, [id]: {template, row}};
 		order = arranged;
 		data = next;
-		$("add-dialog").close();
 		$("query").value = "";
 		$("group").value = "";
 		rebuild(id);
-		if (!row.content) $("field-content")?.focus();
+	}
+
+	// Сверяем привязки на странице, а при наличии правок показываем будущий порядок.
+	function guideSection(groupName, pageKeys) {
+		const belongs = k => groupName === "Role Traits" ? k.startsWith("RT ") : group(k) === groupName;
+		const source = scoped ? view?.keys : SkillOrder.keys(original);
+		if (!source || $("workspace").hidden) return {rows: [], warning: "База не загружена"};
+		const keys = source.filter(belongs);
+		const aligned = equal(keys, pageKeys);
+		const shown = aligned ? order.filter(belongs) : pageKeys;
+		const rows = shown.filter(k => data[k]).map(k => ({...data[k], key: k, label: displayKey(k)}));
+		const warning = !aligned || rows.length !== shown.length ? "Порядок HTML и базы различается. Перезагрузи редактор и проверь привязки строк." : "";
+		return {rows, warning, writable: !warning && !scoped && keys.some(k => k !== groupName)};
+	}
+
+	function focusSkill(k) {
+		onlyChanged = false;
+		$("query").value = "";
+		$("group").value = group(k);
+		select(k);
+		buttons.get(k).scrollIntoView({block: "nearest"});
+		$("fields").scrollIntoView({block: "center"});
+	}
+
+	function renameFromGuide(k, name) {
+		if (scoped || !order.includes(k) || SkillData.check("name", name)) return;
+		remember();
+		data[k] = {...data[k], name};
+		rebuild(k);
+	}
+
+	function syncOrder(groupName, keys) {
+		const prefix = groupName === "Role Traits" ? group(keys[0]) : groupName;
+		const expected = order.filter(k => group(k) === prefix);
+		if (!equal([...keys].sort(), [...expected].sort())) throw Error("Список умений изменился");
+		let i = 0;
+		const next = order.map(k => group(k) === prefix ? keys[i++] : k);
+		if (equal(order, next)) return;
+		remember();
+		order = next;
+		rebuild(keys[0]);
+	}
+
+	function importSkill(groupName, item, position) {
+		if (scoped) return;
+		const template = SkillOrder.keys(original).find(k => group(k) === groupName && k !== groupName);
+		const values = GuideDiff.imported(item, code);
+		const row = SkillOrder.newRow(original[template], {code, name: item.name, content: values.content});
+		for (const field of Object.keys(row)) {
+			if (values[field] != null && typeof row[field] === "string") row[field] = values[field];
+		}
+		SkillOrder.validateNew(row, SkillData);
+		const id = groupName + " " + (++sequence);
+		stageAddition(template, id, row, Math.min(position, siblings(template).length));
+		$("assets").open = true;
+		$("field-content")?.focus();
 	}
 
 	function removeSkill() {
@@ -318,8 +389,22 @@ function createSkillEditor(prefix = "") {
 		const icon = getIconUrl(item.skill_icon);
 		if (icon && button.firstChild.getAttribute("src") !== icon) button.firstChild.src = icon;
 		const caption = code === "roles" ? roleLabel(k, item) : displayKey(k);
-		button.lastChild.replaceChildren(item.name || "Без названия", el("small", caption + (item.level ? " · Ур. " + item.level : "")));
+		const details = el("small", caption + (item.level ? " · Ур. " + item.level : ""));
+		button.lastChild.replaceChildren(item.name || "Без названия", details);
 		button.toggleAttribute("data-edited", dirty.has(k));
+		const mark = GuideDiff.marker(pairsSE?.get(k), labels);
+		if (mark) {
+			button.dataset.se = mark.type;
+			button.title = mark.title;
+			button.setAttribute("aria-description", mark.title);
+			const badge = el("b", mark.badge);
+			badge.className = "se-badge";
+			details.prepend(badge);
+		} else {
+			delete button.dataset.se;
+			button.removeAttribute("title");
+			button.removeAttribute("aria-description");
+		}
 		button.dataset.search = [displayKey(k), caption, item.name, item.content, item.level, item.classification].join(" ").toLowerCase();
 	}
 
@@ -431,10 +516,8 @@ function createSkillEditor(prefix = "") {
 			choose.onclick = pick;
 			row.append(input, choose);
 			label.append(row);
-		} else if (field === "job_icon") {
-			label.htmlFor = input.id;
 		} else label.append(input);
-		$(asset ? "links" : "fields").append(field === "job_icon" ? classInput(input, label) : label);
+		$(asset ? "links" : "fields").append(label);
 		let typing = false;
 		input.onblur = () => { typing = false; };
 		input.oninput = () => {
@@ -452,6 +535,22 @@ function createSkillEditor(prefix = "") {
 			typing = true;
 			apply(row);
 		};
+	}
+
+	function setGuide(snapshot, reviews, onReview, onPageChange) {
+		updateGuidePage = onPageChange;
+		snapshotSE = snapshot;
+		reviewsSE = reviews;
+		reviewEffect = onReview;
+		if (!$("workspace").hidden) {
+			matchGuide();
+			for (const k of buttons.keys()) updateButton(k);
+			preview();
+		}
+	}
+
+	function matchGuide() {
+		pairsSE = snapshotSE && GuideDiff.indexByKey(order, data, snapshotSE.tables, reviewsSE);
 	}
 
 	function select(k) {
@@ -489,10 +588,18 @@ function createSkillEditor(prefix = "") {
 	}
 
 	function apply(row, redraw = false) {
+		const rematch = snapshotSE && ["name", "level", "skill_icon"].some(field => data[key][field] !== row[field]);
 		data[key] = row;
 		if (equal(baseline(key), row) && !layout.changes.has(key)) dirty.delete(key);
 		else dirty.add(key);
-		updateButton(key);
+		if (rematch) {
+			matchGuide();
+			for (const k of buttons.keys()) updateButton(k);
+		} else {
+			const pair = pairsSE?.get(key);
+			if (pair?.b) GuideDiff.updateFields(pair, row, reviewsSE);
+			updateButton(key);
+		}
 		if (redraw) select(key);
 		else {
 			filter();
@@ -556,6 +663,7 @@ function createSkillEditor(prefix = "") {
 		} finally {
 			document.body.id = previousId;
 		}
+		renderGuidePreview($("se-preview"), snapshotSE, pairsSE?.get(key), data[key], row, headings, reviewEffect);
 		for (const cell of row.cells) {
 			const name = cell.classList[0];
 			let title = headings[name];
@@ -602,7 +710,7 @@ function createSkillEditor(prefix = "") {
 			tile.append(img, entry.skill, el("small", entry.job));
 			tile.onclick = () => {
 				const input = $("field-skill_icon");
-				input.value = craft ? getIconUrl(entry.icon) : entry.icon;
+				input.value = craft ? publicIconUrl(entry.icon) : entry.icon;
 				input.dispatchEvent(new Event("input"));
 				$("picker").close();
 			};
@@ -622,6 +730,7 @@ function createSkillEditor(prefix = "") {
 		const response = await fetch("/__dev/skills/" + action, {
 			method: "POST", headers: {"Content-Type": "application/json", "If-Match": tag, "X-DevTools": "skills"},
 			body: JSON.stringify({code, data, order, ...extra,
+				rolePage: scoped ? {code: view.code, keys: view.keys} : undefined,
 				additions: Object.fromEntries(Object.entries(drafts).map(([id, draft]) => [id, draft.template])),
 			}),
 		});
@@ -653,7 +762,7 @@ function createSkillEditor(prefix = "") {
 				return;
 			}
 		}
-		$("destination").textContent = path + (shared ? " · Общая база" : "");
+		$("destination").textContent = scoped && layout.changes.size ? "Порядок на странице " + view.code + " · Проверь список файлов" : path + (shared ? " · Общая база" : "");
 		$("replacements").replaceChildren();
 		$("plan-files").hidden = true;
 		$("confirm").disabled = false;
@@ -694,9 +803,10 @@ function createSkillEditor(prefix = "") {
 				$("changes").prepend(section);
 				continue;
 			}
-			const caption = drafts[k] ? "Добавить · " + target : k + (target ? " → " + target : "");
+			const caption = drafts[k] ? "Добавить · " + target : k + (target ? (scoped ? " · " : " → ") + target : "");
 			section.append(el("strong", caption + " · " + after.name));
-			if (view) section.append(el("p", "Изменения на страницах " + view.usage.get(k).join(", ")));
+			if (view && target) section.append(el("p", "Порядок только на странице " + view.code));
+			if (view && !equal(before, after)) section.append(el("p", "Изменения на страницах " + view.usage.get(k).join(", ")));
 			for (const [field, title] of Object.entries(labels)) {
 				if (before[field] === after[field]) continue;
 				if (drafts[k]) {
@@ -728,9 +838,16 @@ function createSkillEditor(prefix = "") {
 			if (!response.ok) throw Error(await response.text() || "Ошибка записи · HTTP " + response.status);
 			tag = response.headers.get("ETag");
 			if (changedOrder) {
-				key = displayKey(key);
-				data = SkillOrder.arrange(data, order).output;
-				order = SkillOrder.keys(data);
+				if (snapshotSE) {
+					const {local} = await response.json();
+					if (local) updateGuidePage(local);
+				}
+				if (scoped) view.keys = order;
+				else {
+					key = displayKey(key);
+					data = SkillOrder.arrange(data, order).output;
+					order = SkillOrder.keys(data);
+				}
 				past.length = future.length = 0;
 			}
 			original = structuredClone(data);
@@ -747,7 +864,7 @@ function createSkillEditor(prefix = "") {
 	$("group").onchange = () => {
 		filter();
 		if (!scoped || !buttons.get(key).hidden) return;
-		const next = view.keys.find(k => !buttons.get(k).hidden);
+		const next = order.find(k => !buttons.get(k).hidden);
 		if (next) select(next);
 	};
 	$("changed").onclick = () => {
@@ -786,7 +903,7 @@ function createSkillEditor(prefix = "") {
 		};
 	}
 	return {
-		open, clear,
+		open, clear, setGuide, guideSection, focusSkill, syncOrder, renameFromGuide, importSkill, removeSkill,
 		get dirty() { return dirty.size > 0; },
 		get busy() { return busy; },
 		current: (file, version) => file !== path || version === tag,

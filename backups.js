@@ -50,8 +50,9 @@ function replaceFile(file, bytes) {
 	}
 }
 
-function createBackups(website, storage) {
-	const key = digest(website).slice(0, 16);
+function createBackups(website, storage, searchOnly = false) {
+	const permitted = name => searchOnly ? name === "data/GlobalSearch.json" : allowed.test(name);
+	const key = digest(searchOnly ? "search:" + website : website).slice(0, 16);
 
 	function folder() {
 		const parent = directory(directory(storage, "temp", true), "backups", true);
@@ -59,7 +60,7 @@ function createBackups(website, storage) {
 	}
 
 	function source(name) {
-		if (typeof name !== "string" || !allowed.test(name)) fail(400, "Недопустимый путь");
+		if (typeof name !== "string" || !permitted(name)) fail(400, "Недопустимый путь");
 		const parts = name.split("/");
 		const base = parts.pop();
 		const parent = parts.reduce((dir, part) => directory(dir, part), website);
@@ -95,8 +96,12 @@ function createBackups(website, storage) {
 		if (typeof id !== "string" || !validId.test(id)) fail(400, "Неверная копия");
 		const raw = read(path.join(directory(folder(), id), "manifest.json"));
 		if (!raw) return null;
-		const entry = JSON.parse(raw);
-		if (entry.id !== id || !Array.isArray(entry.files)) fail(409, "Повреждена запись истории");
+		let entry;
+		try { entry = JSON.parse(raw); } catch { fail(409, "Повреждена запись истории"); }
+		if (entry?.id !== id || entry.date !== Number(id.slice(0, 13)) || !Array.isArray(entry.files) || !entry.files.length ||
+			entry.files.some(file => typeof file?.name !== "string" || !permitted(file.name) ||
+				typeof file.hash !== "string" || !/^[a-f0-9]{64}$/.test(file.hash) ||
+				!Number.isSafeInteger(file.size) || file.size < 0)) fail(409, "Повреждена запись истории");
 		return entry;
 	}
 
@@ -112,8 +117,8 @@ function createBackups(website, storage) {
 				damaged.push(id);
 			}
 		}
-		const names = listFiles(website);
-		if (fs.existsSync(path.join(website, "Assets/js/Core/CoreJob.js"))) names.push("Assets/js/Core/CoreJob.js");
+		const names = searchOnly ? ["data/GlobalSearch.json"] : listFiles(website);
+		if (!searchOnly && fs.existsSync(path.join(website, "Assets/js/Core/CoreJob.js"))) names.push("Assets/js/Core/CoreJob.js");
 		return {names: names.sort(), entries, damaged};
 	}
 
@@ -193,4 +198,4 @@ function createBackups(website, storage) {
 	return {handle, snapshot};
 }
 
-module.exports = {createBackups, replaceFile};
+module.exports = {createBackups, replaceFile, directory, read};

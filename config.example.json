@@ -1,6 +1,6 @@
 {
 	"website": "../FFXIVJobGuideRU",
-	"cdn": null,
+	"cdn": "auto",
 	"port": 5500,
 	"liveReload": true,
 	"openBrowser": true

@@ -40,7 +40,7 @@ test("Local DEVTools, site and isolated writes", async t => {
 	}
 	assert.match(home, /Shared\/professions\.js/);
 	assert.match(home, /Shared\/professions\.css/);
-	for (const asset of ["Shared/professions.js", "Shared/professions.css", "Shared/job-picker.js", "Shared/job-picker.css", "SkillEditor/job-picker.js"]) {
+	for (const asset of ["Shared/professions.js", "Shared/professions.css", "Shared/job-picker.js", "Shared/job-picker.css", "SkillEditor/guide-preview.js"]) {
 		assert.equal((await get("/DEVTools/" + asset)).status, 200);
 	}
 	assert.equal(await (await get("/index")).text(), "home");
@@ -67,6 +67,8 @@ test("Local DEVTools, site and isolated writes", async t => {
 	assert.equal(await put(next, {}, "/DB/Skills/Test.json"), 403);
 	assert.equal(await put({}), 422);
 	assert.equal(await put({...combo, combos: []}), 422);
+	const self = {skill: "PVE Skill 01", alternate: "PVE Skill 01"};
+	assert.equal(await put({...combo, combos: [{steps: [self]}]}), 422);
 	assert.deepEqual(JSON.parse(fs.readFileSync(file)), combo);
 	assert.equal(await put(next), 204);
 	const {entries} = await (await get("/__dev/backups")).json();
@@ -77,6 +79,53 @@ test("Local DEVTools, site and isolated writes", async t => {
 	assert.deepEqual(JSON.parse(copy.current), next);
 	assert.equal(await put(combo), 412);
 	assert.deepEqual(JSON.parse(fs.readFileSync(file)), next);
+});
+
+test("CDN discovery prefers JobUpdates and keeps copied icons public", async t => {
+	const base = fs.mkdtempSync(path.join(__dirname, ".test-cdn-"));
+	t.after(() => fs.rmSync(base, {recursive: true, force: true}));
+	const website = path.join(base, "site");
+	const config = path.join(website, "Assets/js/config.js");
+	fs.mkdirSync(path.dirname(config), {recursive: true});
+	const source = [
+		'const CONFIG = {SITE: {CDN: "https://cdn.example/"}};',
+		'function getIconUrl(icon) { return /^(https?:|\\/)/.test(icon) ? icon : CONFIG.SITE.CDN.replace(/\\/$/, "") + "/data/icons/" + icon; }',
+	].join("\n");
+	fs.writeFileSync(config, source);
+	const start = cdn => createServer({website, cdn, liveReload: false}, base);
+	assert.equal(start().cdn, null);
+	const current = path.join(base, "JobUpdates"), old = path.join(base, "FFXIVJobUpdatesRU");
+	for (const root of [current, old]) {
+		fs.mkdirSync(path.join(root, "data/icons"), {recursive: true});
+		fs.writeFileSync(path.join(root, "data/GlobalSearch.json"), "[]");
+	}
+	fs.writeFileSync(path.join(old, "data/UpdateFlags.json"), "{}");
+	assert.equal(start().cdn, old);
+	fs.writeFileSync(path.join(current, "data/UpdateFlags.json"), "{}");
+	fs.writeFileSync(path.join(current, "data/icons/test.png"), "local icon");
+	assert.equal(start("auto").cdn, current);
+	assert.equal(start(old).cdn, old);
+	assert.equal(start(null).cdn, null);
+
+	const server = start();
+	await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+	t.after(() => server.close());
+	const origin = "http://127.0.0.1:" + server.address().port;
+	const get = url => fetch(origin + url);
+	const runtime = await (await get("/Assets/js/config.js")).text();
+	const helpers = await (await get("/DEVTools/Shared/professions.js")).text();
+	const context = {};
+	require("node:vm").runInNewContext(runtime + "\n" + helpers, context);
+	const url = context.getIconUrl("test.png");
+	assert.equal(url, "/CDN/data/icons/test.png");
+	assert.equal(await (await get(url)).text(), "local icon");
+	assert.equal(await (await get("/CDN/data/GlobalSearch.json")).text(), "[]");
+	assert.equal(await (await get("/CDN/data/UpdateFlags.json")).text(), "{}");
+	assert.equal(context.publicIconUrl("test.png"), "https://cdn.example/data/icons/test.png");
+	assert.equal(context.publicIconUrl("/Assets/images/a.png"), "/Assets/images/a.png");
+	assert.equal(context.publicIconUrl("https://example.org/a.png"), "https://example.org/a.png");
+	assert.equal((await fetch(origin + url, {method: "PUT", body: "edited"})).status, 403);
+	assert.equal(fs.readFileSync(config, "utf8"), source);
 });
 
 test("Existing combo templates", () => {
@@ -215,6 +264,13 @@ test("Page history, preview, conflicts, restore and recovery", async t => {
 	assert.equal((await preview(id)).status, 409);
 	assert.equal(await restore(id, before.token), 409);
 	assert.equal(fs.readFileSync(page, "utf8"), original);
+	for (const bad of ["{", JSON.stringify({...entry, files: [null]})]) {
+		fs.writeFileSync(path.join(dir, "manifest.json"), bad);
+		const list = await history();
+		assert.ok(list.damaged.includes(id));
+		assert.ok(list.entries.some(item => item.id === undo.id));
+		assert.equal((await preview(id)).status, 409);
+	}
 });
 
 const SkillData = require("./public/SkillEditor/model");
@@ -365,6 +421,9 @@ test("Gold Saucer preserves Mahjong tabs, existing anchors and comments", () => 
 		'<div class="gs_wrapper_nav" id="two"><p id="anchor_001">B</p></div>';
 	const src = '<div class="gs_wrapper">' + body + '</div>';
 	assert.equal(GSArticle.split(src).body, body);
+	const comment = '<!-- <div class="gs_wrapper">old</div> -->';
+	assert.equal(GSArticle.split(comment + src).body, body);
+	assert.equal(GSArticle.replace(comment + src, body), comment + src);
 	assert.equal(GSArticle.replace(src, body), src);
 	assert.equal(GSArticle.parse(body).blocks.length, 2);
 	assert.throws(() => GSArticle.replace(src, body + '<p id="anchor_001">C</p>'));
@@ -521,7 +580,7 @@ test("Short URLs keep editor resources, old bookmarks and site navigation workin
 	t.after(() => server.close());
 	const origin = "http://127.0.0.1:" + server.address().port;
 	const get = (url, options) => fetch(origin + url, options);
-	const pages = ["", "JobManager", "SkillEditor", "ComboEditor", "SkillViewer", "GSEditor", "GSEditor/builder", "Backups"];
+	const pages = ["", "JobManager", "SkillEditor", "ComboEditor", "SkillViewer", "GlobalSearch", "GSEditor", "GSEditor/builder", "Backups"];
 	for (const page of pages) {
 		const url = "/" + page;
 		const response = await get(url, {redirect: "manual"});
@@ -617,6 +676,7 @@ test("Reordering and deletion update pages and combo references in one checked s
 	assert.deepEqual([skills, combo, page].map(read), before);
 	const saved = await post("save", patch);
 	assert.equal(saved.status, 200);
+	assert.deepEqual((await saved.json()).local, {...localTables(read(page))});
 	assert.equal(saved.headers.get("etag"), (await fetch(origin + "/" + skills)).headers.get("etag"));
 	assert.equal((await post("save", patch)).status, 412);
 	const next = JSON.parse(read(skills));
@@ -635,6 +695,34 @@ test("Reordering and deletion update pages and combo references in one checked s
 	const {entries} = await (await fetch(origin + "/__dev/backups")).json();
 	assert.equal(entries.length, 1);
 	assert.deepEqual(entries[0].files.map(f => f.name).sort(), files);
+});
+
+test("Renumbering ignores commented HTML and preserves the original rows", () => {
+	const {updatePage} = require("./skill-order");
+	const first = '<tr id="a01" db-skill="PVE Skill 01"></tr>\n';
+	const second = '<tr id="a02" db-skill="PVE Skill 02"></tr>\n';
+	const comment = "<!--\n" + first + second + "-->\n";
+	const mapping = new Map([["PVE Skill 01", "PVE Skill 01"]]);
+	assert.equal(updatePage(comment + first + second, mapping, new Map([["PVE Skill 02", null]])), comment + first);
+});
+
+test("Replacing a removed skill cannot create a self-reference and preserves JSON BOMs", t => {
+	const root = jobFixture(t);
+	const skills = "DB/Skills/Tank/Paladin.json", combo = "DB/Combo/Paladin.json";
+	for (const name of [skills, combo]) {
+		const file = path.join(root, name);
+		fs.writeFileSync(file, "\uFEFF" + fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
+	}
+	const source = fs.readFileSync(path.join(root, skills), "utf8");
+	const data = JSON.parse(source.slice(1));
+	const tag = '"' + require("node:crypto").createHash("sha256").update(source).digest("hex") + '"';
+	const removed = "PVE Skill 09", order = SkillOrder.keys(data).filter(key => key !== removed);
+	const plan = replacement => prepareOrder(root, {code: "PLD", data, order, replacements: {[removed]: replacement}}, tag);
+	assert.throws(() => plan("PVE Skill 21"), /ссылается на себя/);
+	const {files} = plan("PVE Skill 02");
+	const after = name => files.find(file => file.name === name).after;
+	for (const name of [skills, combo]) assert.ok(after(name).startsWith("\uFEFF"));
+	assert.equal(JSON.parse(after(combo).slice(1)).combos[0].steps[2].previous, "PVE Skill 02");
 });
 
 test("Alternate combo keys and shared crafting pages follow the new order", t => {
@@ -776,4 +864,381 @@ test("Role panel follows actual page order and saves only the shared skill with 
 	assert.equal(read("Page/PLD.html"), page);
 	const {entries} = await (await fetch(origin + "/__dev/backups")).json();
 	assert.deepEqual(entries[0].files.map(file => file.name), [rolePath]);
+});
+
+const GuideDiff = require("./public/SkillEditor/guide-diff");
+const {guideHandler, parseGuide, localTables} = require("./se-guide");
+
+const skillRows = names => names.split("").map(name => ({name, content: "Hit", skill_icon: name + ".png"}));
+
+test("Guide comparison distinguishes natural shifts, moves, insertions and removals", () => {
+	const compare = (a, b) => GuideDiff.compare(skillRows(a), skillRows(b));
+	assert.deepEqual(compare("ABC", "XABC").map(r => r.kind), ["add", "shift", "shift", "shift"]);
+	assert.deepEqual(compare("ABC", "AC").map(r => r.kind), ["same", "remove", "shift"]);
+	const rows = compare("ABCDE", "DBEC");
+	assert.deepEqual(rows.filter(r => r.kind === "remove").map(r => r.from), [1]);
+	assert.deepEqual(rows.filter(r => r.b).map(r => r.b.name), [..."DBEC"]);
+	const moved = compare("ABCDE", "ACDEB").filter(r => r.kind === "move");
+	assert.deepEqual(moved.map(r => [r.a.name, r.from, r.to]), [["B", 2, 5]]);
+	assert.ok(compare("AA", "AA").every(row => row.kind === "review"));
+});
+
+test("Guide matching checks ranks before names, handles punctuation and suggests icon matches", () => {
+	const rank = (name, level) => ({name, content: "Effect", level});
+	const se = [rank("Skill", "100")];
+	const local = [rank("Skill", "78"), rank("Skill II", "90"), rank("Skill III", "100")];
+	const rows = GuideDiff.compare(local, se);
+	const candidate = rows.find(row => row.kind === "review");
+	assert.deepEqual([candidate.from, candidate.to], [3, 1]);
+	assert.equal(rows.filter(row => row.kind === "move").length, 0);
+	local[2].name = "Skill";
+	assert.deepEqual(GuideDiff.compare(local, se).map(r => r.kind), ["remove", "remove", "shift"]);
+	const [matched] = GuideDiff.compare([rank("Arm’s Length", "32")], [rank("Arm's Length", "32")]);
+	assert.equal(matched.kind, "same");
+	assert.deepEqual(matched.fields, []);
+	assert.deepEqual(GuideDiff.compare([rank("Arm\x60s Length", "32")], [rank("Arm's Length", "32")])[0].fields, []);
+	const [a] = skillRows("A");
+	assert.equal(GuideDiff.compare([a], [{...a, name: "Renamed"}])[0].kind, "review");
+});
+
+test("Guide compares numbers across languages and detects even text-only SE edits", () => {
+	const [row] = skillRows("A");
+	const ru = {...row, content: "Урон 5000<br>120 сек.", cast: "Мгновенная", recast: "2.5 сек."};
+	const en = {...row, content: "Hit 5,000\n120s", cast: "Instant", recast: "2.5s"};
+	assert.deepEqual(GuideDiff.compare([ru], [en])[0].fields, []);
+	assert.deepEqual(GuideDiff.compare([ru], [{...en, content: "Hit 5,000\n135s"}])[0].fields, ["numbers"]);
+	assert.deepEqual(GuideDiff.compare([en], [{...en, content: "Heal 5,000\n120s"}], true)[0].fields, ["content"]);
+	const draft = GuideDiff.imported({...en, owners: "Gladiator"}, "PLD");
+	assert.equal(draft.job_icon, "GLA");
+	assert.equal(draft.content, "Hit 5,000<br>120s");
+});
+
+test("Guide highlights only changed numbers, keeping the rest aligned", () => {
+	const changed = (a, b) => GuideDiff.changedNumbers(a, b).map(indices => [...indices]);
+	const ru = "10 сек.<br/>33%<br>10 сек.<br>15 сек.<br/>120 сек.";
+	const en = "10s\n33%\n10s\n15s\n135s";
+	assert.deepEqual(changed(ru, en), [[4], [4]]);
+	assert.deepEqual(changed("5000 · 2,5 · 30", "5,000 · 2.5 · 30"), [[], []]);
+	assert.deepEqual(changed("10 · 15", "10 · 33 · 15"), [[], [1]]);
+	assert.deepEqual(changed("10 · 33 · 15", "10 · 15"), [[1], []]);
+	assert.deepEqual(changed("10 · 10", "15 · 10"), [[0], [0]]);
+	assert.deepEqual(changed("", "10"), [[], [0]]);
+});
+
+test("Guide compares English and translated types and timings on both sides", () => {
+	for (const [en, ru] of [["Spell", "Заклинание"], ["Ability", "Способность"], ["Weaponskill", "Боевой навык"]]) {
+		const se = {name: "Holy Spirit", classification: en, cast: "Instant", recast: "2.5s"};
+		const db = {...se, classification: ru, cast: "Мгновенная", recast: "2,5 сек."};
+		for (const [a, b] of [[se, se], [db, se], [se, db]]) {
+			const [pair] = GuideDiff.compare([a], [b]);
+			assert.deepEqual(pair.fields, []);
+			assert.equal(GuideDiff.marker(pair, SkillData.labels), null);
+		}
+	}
+	const local = {classification: "Spell", cast: "Instant", recast: "12s"};
+	const remote = {classification: "Ability", cast: "1.5s", recast: "15s"};
+	assert.deepEqual(GuideDiff.differences(local, remote), ["classification", "cast", "recast"]);
+});
+
+test("Guide treats CDN names as metadata and compares one normalized radius shape", () => {
+	const local = {name: "Fast Blade", skill_icon: "local.png", radius_img: "R1"};
+	const se = {name: local.name, skill_icon: "https://lds-img.finalfantasyxiv.com/d/other.png",
+		shape: "https://lds-img.finalfantasyxiv.com/promo/h/R/bp6MGINkQrmc56o57kb0tsoeJk.png?v=2"};
+	const circle = {...se, shape: "fxM1grTWkjBM28iusm62Gpsp0A.png"};
+	const fields = (a, b, history) => GuideDiff.compare([a], [b], history)[0].fields;
+	assert.deepEqual(fields(local, se), []);
+	assert.deepEqual(fields(local, circle), ["radius_img"]);
+	assert.deepEqual(fields(se, {...se, shape: "R1.png", skill_icon: "new.png"}, true), []);
+	assert.deepEqual(fields(se, circle, true), ["radius_img"]);
+	assert.equal(GuideDiff.imported(circle, "PLD").radius_img, "R2");
+	assert.equal(GuideDiff.shapeCode({shape: "unknown.png"}), undefined);
+});
+
+test("Guide list marks by section and draft key, including role skills", () => {
+	const [a, b, c] = skillRows("ABC");
+	const data = {"PVE Skill 01": a, "PVE Skill 02": b, "PVP Skill 01": a, "RT Tank 01": c};
+	const remote = {"PVE Skill": [{...a, content: "Hit 20"}], "PVP Skill": [a], "Role Traits": [c]};
+	const marks = () => GuideDiff.indexByKey(Object.keys(data), data, remote);
+	const badge = pair => GuideDiff.marker(pair, SkillData.labels);
+	const pairs = marks();
+	assert.equal(badge(pairs.get("PVE Skill 01")).type, "change");
+	assert.equal(badge(pairs.get("PVE Skill 02")).type, "remove");
+	assert.equal(badge(pairs.get("PVP Skill 01")), null);
+	assert.equal(pairs.get("RT Tank 01").b, c);
+	data["PVE Skill 01"] = {...a, content: "Удар 20"};
+	assert.equal(badge(marks().get("PVE Skill 01")), null);
+	remote["PVE Skill"] = [b, a];
+	assert.ok([...marks().values()].some(pair => badge(pair)?.type === "move"));
+});
+
+test("Guide effect reviews hide only the exact description pair and survive renumbering", () => {
+	const local = {name: "Gibbet", level: "70", recast: "2.5 сек.", content: "Удар 500<br>Дополнение 120"};
+	const remote = {name: "Gibbet", level: "70", recast: "2.5s", content: "Hit 500"};
+	const group = "PVE Skill";
+	const [initial] = GuideDiff.compare([local], [remote], false, group);
+	assert.deepEqual(initial.fields, ["numbers"]);
+	const reviews = [initial.review];
+	const compare = (a, b, section = group) => GuideDiff.compare([a], [b], false, section, reviews)[0];
+	const accepted = compare(local, remote);
+	assert.equal(accepted.reviewed, true);
+	assert.equal(GuideDiff.marker(accepted, SkillData.labels), null);
+	assert.deepEqual(compare({...local, recast: "5 сек."}, remote).fields, ["recast"]);
+	assert.deepEqual(compare(local, {...remote, content: "Other 500"}).fields, ["numbers"]);
+	assert.deepEqual(compare(local, remote, "PVP Skill").fields, ["numbers"]);
+	const key = "PVE Skill 34";
+	const pair = GuideDiff.indexByKey([key], {[key]: local}, {[group]: [remote]}, reviews).get(key);
+	assert.equal(pair.reviewed, true);
+	GuideDiff.updateFields(pair, {...local, content: local.content + "!"}, reviews);
+	assert.deepEqual(pair.fields, ["numbers"]);
+	GuideDiff.updateFields(pair, local, reviews);
+	assert.deepEqual(pair.fields, []);
+	assert.deepEqual(GuideDiff.compare([local], [remote], true, group, reviews)[0].fields, ["recast", "content"]);
+});
+
+function demoGuide() {
+	const sections = ["onlyaction", "rollcommonaction", "onlytrait", "rollcommontrait",
+		"pvp_onlyaction", "pvp_limitbreak", "pvp_commononlyaction", "pvp_roleaction"];
+	return '<html><title>Job Guide: Paladin | Test</title>' + sections.map(anchor =>
+		'<h3 id="anchor__' + anchor + '"></h3><table class="job__table"><tr class="job__thead"><th>Name</th></tr>' +
+		'<tr id="repeat_01"><td class="skill"><img src="https://lds-img.finalfantasyxiv.com/d/test.png"><strong>A &amp; B</strong></td>' +
+		'<td class="jobclass"><img data-tooltip="Gladiator">Lv. 5</td><td class="recast">2.5s</td>' +
+		'<td class="distant_range">3y<br>0y</td><td class="content">Hit<br>Next</td></tr></table>'
+	).join("") + "</html>";
+}
+
+test("SE parser separates eight tables even with repeated ids, rejects damaged responses", () => {
+	const html = demoGuide(), tables = parseGuide(html, "paladin");
+	assert.equal(Object.keys(tables).length, 8);
+	const row = tables["PVE Skill"][0];
+	assert.deepEqual([row.name, row.level, row.range, row.radius, row.content], ["A & B", "5", "3y", "0y", "Hit\nNext"]);
+	assert.throws(() => parseGuide(html, "warrior"));
+	assert.throws(() => parseGuide(html.replace("</html>", ""), "paladin"));
+	assert.throws(() => parseGuide(html.replace('class="content"', 'class="other"'), "paladin"));
+	const local = localTables('<!--<tr db-skill="Trait 09"></tr>--><tr db-role-action="Role Action 06"></tr><tr db-role-action="Role Action 02"></tr>');
+	assert.deepEqual(local["Role Action"], ["Role Action 06", "Role Action 02"]);
+});
+
+test("Effect reviews persist locally per job, can be undone and never fetch the guide", async t => {
+	const root = jobFixture(t);
+	const makeHandler = () => guideHandler(root, root, async () => assert.fail("Unexpected download"));
+	let handle = makeHandler();
+	const dir = path.join(root, "temp", "SquareEnix");
+	fs.mkdirSync(dir, {recursive: true});
+	const snapshot = JSON.stringify({tables: parseGuide(demoGuide(), "paladin")});
+	const file = path.join(dir, "PLD.json");
+	fs.writeFileSync(file, snapshot);
+	const review = {group: "PVE Skill", name: "A & B", level: "5", local: "Удар 10", remote: "Hit\nNext"};
+	async function call(decision, job = "PLD", origin = "http://localhost:5500") {
+		let body;
+		const req = {
+			method: decision ? "POST" : "GET",
+			headers: {host: "localhost:5500", origin, "x-devtools": "skills", "content-type": "application/json"},
+			async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(decision)); },
+		};
+		await handle(req, {setHeader() {}, end(text) { body = JSON.parse(text); }},
+			"/__dev/skills/guide/" + job + (decision ? "/review" : "/local"));
+		return body.reviews;
+	}
+	const check = {review, checked: true};
+	await assert.rejects(call(check, "PLD", "https://example.org"), {status: 403});
+	await assert.rejects(call({...check, review: {...review, remote: "stale"}}), {status: 409});
+	await assert.rejects(call({...check, review: {...review, group: "../test"}}), {status: 422});
+	assert.deepEqual(await call(check), [review]);
+	handle = makeHandler();
+	assert.deepEqual(await call(), [review]);
+	assert.deepEqual(await call(null, "WAR"), []);
+	assert.deepEqual(await call({review, checked: false}), []);
+	assert.deepEqual(await call(), []);
+	assert.equal(fs.readFileSync(file, "utf8"), snapshot);
+});
+
+test("Snapshots are explicit and protected from stale requests, parse failures and cross-origin updates", async t => {
+	const root = jobFixture(t);
+	const local = path.join(root, "DB/Skills/Tank/Paladin.json");
+	const before = fs.readFileSync(local, "utf8");
+	const file = path.join(root, "temp/SquareEnix/PLD.json");
+	let html = demoGuide(), downloads = 0;
+	const handle = guideHandler(root, root, async url => {
+		downloads++;
+		assert.equal(url, "https://eu.finalfantasyxiv.com/jobguide/paladin/");
+		return html;
+	});
+	const call = async (method, headers = {}, job = "PLD") => {
+		let body;
+		await handle({method, headers: {host: "localhost:5500", origin: "http://localhost:5500", "x-devtools": "skills", ...headers}},
+			{setHeader() {}, end(text) { body = JSON.parse(text); }}, "/__dev/skills/guide/" + job);
+		return body;
+	};
+	await assert.rejects(call("GET", {}, "../PLD"), {status: 403});
+	await assert.rejects(call("GET", {"x-devtools": ""}), {status: 403});
+	const refresh = () => call("GET", {}, "PLD/refresh");
+	const localOnly = () => call("GET", {}, "PLD/local");
+	assert.equal((await localOnly()).snapshot, null);
+	assert.equal((await call("GET")).snapshot, null);
+	assert.equal(downloads, 0);
+	const [first, concurrent] = await Promise.all([refresh(), refresh()]);
+	assert.equal(downloads, 1);
+	assert.equal(concurrent.token, first.token);
+	assert.equal(first.previous, null);
+	assert.deepEqual((await localOnly()).snapshot, first.snapshot);
+	assert.equal(downloads, 1);
+	assert.ok(!fs.existsSync(file));
+	assert.equal(first.local["PVE Skill"][0], "PVE Skill 01");
+	const next = await refresh();
+	await assert.rejects(call("POST", {"if-match": first.token}), {status: 409});
+	await assert.rejects(call("POST", {"if-match": next.token, origin: "https://example.org"}), {status: 403});
+	await call("POST", {"if-match": next.token});
+	const saved = fs.readFileSync(file, "utf8");
+	html = "<html>Maintenance</html>";
+	const disk = await localOnly();
+	assert.deepEqual(disk.snapshot, next.snapshot);
+	assert.equal(disk.saved, true);
+	assert.equal(disk.token, null);
+	assert.equal(downloads, 2);
+	await assert.rejects(refresh(), {status: 502});
+	assert.deepEqual((await localOnly()).snapshot, next.snapshot);
+	assert.equal(downloads, 3);
+	assert.equal(fs.readFileSync(file, "utf8"), saved);
+	html = demoGuide().replace(/<h3 id="anchor__pvp_roleaction"[\s\S]*?<\/table>/, "");
+	const incomplete = await refresh();
+	assert.equal(incomplete.token, null);
+	await assert.rejects(call("POST", {"if-match": next.token}), {status: 409});
+	assert.equal(fs.readFileSync(file, "utf8"), saved);
+	html = demoGuide().replace("Hit", "Heal");
+	const latest = await refresh();
+	assert.deepEqual(latest.previous, next.snapshot);
+	assert.notDeepEqual(latest.snapshot.tables, next.snapshot.tables);
+	assert.equal(fs.readFileSync(file, "utf8"), saved);
+	assert.equal(fs.readFileSync(local, "utf8"), before);
+});
+
+test("Moving shared abilities changes only the chosen page and preserves shared keys", async t => {
+	const website = jobFixture(t);
+	const server = createServer({website, liveReload: false}, website);
+	await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+	t.after(() => server.close());
+	const origin = "http://127.0.0.1:" + server.address().port;
+	const read = file => fs.readFileSync(path.join(website, file), "utf8");
+	const pathDB = "DB/Skills/RoleActions.json";
+	const db = read(pathDB), other = read("Page/WAR.html"), page = read("Page/PLD.html");
+	const response = await fetch(origin + "/" + pathDB);
+	const data = await response.json();
+	const {PLD: keys} = await (await fetch(origin + "/__dev/skills/roles")).json();
+	const order = SkillOrder.move(keys, keys[0], 2);
+	const post = (stage, extra = {}) => fetch(origin + "/__dev/skills/" + stage, {
+		method: "POST", headers: {origin, "X-DevTools": "skills", "Content-Type": "application/json", "If-Match": response.headers.get("etag")},
+		body: JSON.stringify({code: "roles", rolePage: {keys, code: "PLD"}, data, order, ...extra}),
+	});
+	assert.equal((await post("plan", {order: order.slice(1)})).status, 422);
+	assert.equal((await post("plan", {order: [...order].reverse()})).status, 422);
+	assert.equal((await post("plan", {order: [order[1], ...order.slice(1)]})).status, 422);
+	const {token, files} = await (await post("plan")).json();
+	assert.deepEqual(files, ["Page/PLD.html"]);
+	assert.equal((await post("save", {token})).status, 200);
+	const reloaded = await (await fetch(origin + "/__dev/skills/roles")).json();
+	assert.deepEqual(reloaded.PLD, order);
+	assert.equal(read(pathDB), db);
+	assert.equal(read("Page/WAR.html"), other);
+	assert.notEqual(read("Page/PLD.html"), page);
+	assert.equal((await post("save", {token})).status, 409);
+	const {entries} = await (await fetch(origin + "/__dev/backups")).json();
+	assert.deepEqual(entries[0].files.map(file => file.name), ["Page/PLD.html"]);
+});
+
+test("Only the newest live CSS update may replace a working stylesheet", async () => {
+	const links = new Set();
+	const location = {origin: "http://localhost", href: "http://localhost/"};
+	function link() {
+		return {href: location.href + "style.css", dataset: {}, cloneNode: link,
+			after: item => links.add(item), remove() { links.delete(this); }};
+	}
+	const original = link();
+	links.add(original);
+	let stream;
+	const document = {
+		currentScript: {dataset: {page: "/index.html", since: "start"}}, scripts: [], addEventListener() {},
+		querySelectorAll: selector => [...links].filter(item => !selector.includes(":not") || !("livePending" in item.dataset)),
+	};
+	require("node:vm").runInNewContext(fs.readFileSync(path.join(__dirname, "public/Shared/live-reload.js"), "utf8"), {
+		document, location, URL, window: {addEventListener() {}}, console,
+		EventSource: class { constructor() { stream = this; } },
+		PerformanceObserver: class { observe() {} },
+	});
+	async function update() {
+		stream.onmessage({data: JSON.stringify({files: ["/style.css"]})});
+		await new Promise(resolve => setImmediate(resolve));
+		assert.equal(links.size, 2);
+		return [...links].at(-1);
+	}
+	const stale = await update(), newer = await update();
+	stale.onload();
+	newer.onerror();
+	assert.deepEqual([...links], [original]);
+	const last = await update();
+	last.onload();
+	assert.deepEqual([...links], [last]);
+	assert.ok(!("livePending" in last.dataset));
+});
+
+test("Global Search follows page order, ignores comments and rejects missing skills", t => {
+	const {buildIndex, compare} = require("./global-search");
+	const root = jobFixture(t);
+	const file = path.join(root, "Page/PLD.html");
+	const page = fs.readFileSync(file, "utf8");
+	const index = buildIndex(root);
+	const paladin = rows => rows.find(job => job.page_job === "PLD").skills;
+	assert.equal(paladin(index)[0].skill, "Fast Blade");
+	assert.ok(index.every(job => job.skills.every(row => /^PVE Skill \d+$/.test(row["db-skill"]))));
+	fs.writeFileSync(file, '<!-- <tr db-skill="PVE Skill 01"></tr> -->' +
+		page.replace(/db-skill="PVE Skill 0([12])"/g, (_, n) => 'db-skill="PVE Skill 0' + (3 - Number(n)) + '"'));
+	const reordered = buildIndex(root);
+	assert.equal(paladin(reordered)[0].skill, paladin(index)[1].skill);
+	assert.equal(compare(index, reordered).length, 2);
+	fs.writeFileSync(file, page.replace('db-skill="PVE Skill 01"', 'db-skill="PVE Skill 999"'));
+	assert.throws(() => buildIndex(root), /PVE Skill 999/);
+});
+
+test("Global Search checks both versions, saves only local CDN and restores from isolated history", async t => {
+	const website = jobFixture(t);
+	const cdn = path.join(website, "test-cdn");
+	const file = path.join(cdn, "data/GlobalSearch.json");
+	fs.mkdirSync(path.dirname(file), {recursive: true});
+	const previous = "[]\r\n";
+	fs.writeFileSync(file, previous);
+	const server = createServer({website, cdn, liveReload: false}, website);
+	await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+	t.after(() => server.close());
+	const origin = "http://127.0.0.1:" + server.address().port;
+	const api = origin + "/__dev/search";
+	const load = async () => (await fetch(api)).json();
+	const save = (token, source = origin) => fetch(api, {method: "POST",
+		headers: {origin: source, "X-DevTools": "search", "If-Match": token}});
+	const plan = await load();
+	assert.ok(plan.connected && plan.changes.length);
+	assert.equal(fs.readFileSync(file, "utf8"), previous);
+	assert.equal((await save(plan.token, "http://example.org")).status, 403);
+	fs.writeFileSync(file, "[]");
+	assert.equal((await save(plan.token)).status, 409);
+	fs.writeFileSync(file, previous);
+	const skills = path.join(website, "DB/Skills/Tank/Paladin.json");
+	const source = fs.readFileSync(skills, "utf8");
+	fs.writeFileSync(skills, source.replace("Fast Blade", "Test Blade"));
+	assert.equal((await save(plan.token)).status, 409);
+	fs.writeFileSync(skills, source);
+	assert.equal((await save(plan.token)).status, 200);
+	assert.deepEqual(JSON.parse(fs.readFileSync(file)), plan.index);
+	assert.deepEqual((await load()).changes, []);
+	assert.equal((await save(plan.token)).status, 409);
+	const history = api + "/backups";
+	const {entries, names} = await (await fetch(history)).json();
+	const name = "data/GlobalSearch.json", id = entries[0].id;
+	assert.deepEqual(names, [name]);
+	assert.equal(entries.length, 1);
+	const post = (suffix, body) => fetch(history + suffix, {method: "POST",
+		headers: {origin, "X-DevTools": "backups", "Content-Type": "application/json"}, body: JSON.stringify(body)});
+	assert.equal((await post("", {names: ["data/UpdateFlags.json"]})).status, 400);
+	const preview = await (await fetch(history + "/preview?" + new URLSearchParams({id, name}))).json();
+	assert.equal(preview.saved, previous);
+	assert.equal((await post("/restore", {id, name, token: preview.token})).status, 200);
+	assert.equal(fs.readFileSync(file, "utf8"), previous);
 });

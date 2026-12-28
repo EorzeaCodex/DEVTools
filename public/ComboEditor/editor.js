@@ -473,7 +473,9 @@ async function saveToDatabase() {
 		draft.version = response.headers.get("ETag");
 		draft.original = JSON.parse(json);
 		draft.exported = null;
-		if (state === draft) message(draft.file + " сохранён на диске.");
+		if (state === draft) message(serialize(draft.data) === json
+			? draft.file + " сохранён на диске."
+			: "Версия сохранена. Есть более новые несохранённые правки.");
 	} catch (error) {
 		if (state === draft) message("Не удалось сохранить. " + error.message, true);
 	} finally {
@@ -563,7 +565,7 @@ function isCurrentCombo(path, version) {
 function protectDrafts(event) {
 	for (const draft of drafts.values()) {
 		const json = serialize(draft.data);
-		if (json === draft.exported || json === serialize(draft.original)) continue;
+		if (json === serialize(draft.original) || (event.type === "beforeunload" && json === draft.exported)) continue;
 		event.preventDefault();
 		if (event.type === "beforeunload") event.returnValue = true;
 		break;

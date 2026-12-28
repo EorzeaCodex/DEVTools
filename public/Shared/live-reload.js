@@ -31,6 +31,7 @@
 		document.body.append(notice);
 	}
 
+	const replacements = new WeakMap();
 	async function update({reset, files}) {
 		if (reset) return reloadPage();
 		const relevant = files.filter(file => resources.has(file));
@@ -41,32 +42,53 @@
 			if (response.ok && current(relevant[0], response.headers.get("ETag"))) return;
 		}
 		if (relevant.some(file => !file.endsWith(".css"))) return reloadPage();
-		for (const link of document.querySelectorAll('link[rel="stylesheet"]')) {
+		for (const link of document.querySelectorAll('link[rel="stylesheet"]:not([data-live-pending])')) {
 			const url = new URL(link.href);
 			if (url.origin !== location.origin || !files.includes(decodeURIComponent(url.pathname))) continue;
+			replacements.get(link)?.remove();
 			const fresh = link.cloneNode();
+			fresh.dataset.livePending = "";
+			replacements.set(link, fresh);
 			url.searchParams.set("_reload", Date.now());
 			fresh.href = url.href;
-			fresh.onload = () => link.remove();
-			fresh.onerror = () => fresh.remove();
+			fresh.onload = () => {
+				if (replacements.get(link) !== fresh) return;
+				replacements.delete(link);
+				delete fresh.dataset.livePending;
+				link.remove();
+			};
+			fresh.onerror = () => {
+				if (replacements.get(link) === fresh) replacements.delete(link);
+				fresh.remove();
+			};
 			link.after(fresh);
 		}
 	}
 
-	async function poll() {
-		let delay = 800;
-		try {
-			const response = await fetch("/__dev/changes?since=" + encodeURIComponent(cursor), {cache: "no-store"});
-			if (!response.ok) return;
-			const changes = await response.json();
-			cursor = changes.cursor;
-			if (changes.reset || changes.files.length) await update(changes);
-		} catch {
-			// Сервер может быть остановлен на время смены конфигурации.
-			delay = 2500;
-		} finally {
-			setTimeout(poll, delay);
-		}
+	let stream;
+	let pending = Promise.resolve();
+
+	function disconnect() {
+		stream?.close();
+		stream = null;
 	}
-	setTimeout(poll, 800);
+
+	function connect() {
+		if (document.hidden || stream) return;
+		stream = new EventSource("/__dev/changes?since=" + encodeURIComponent(cursor));
+		stream.onmessage = event => {
+			const changes = JSON.parse(event.data);
+			cursor = changes.cursor;
+			pending = pending.then(() => update(changes)).catch(error => {
+				console.warn("Live Reload:", error);
+				reloadPage();
+			});
+		};
+	}
+
+	// Фоновые вкладки освобождают HTTP-соединения и догоняют изменения при возврате.
+	document.addEventListener("visibilitychange", () => document.hidden ? disconnect() : connect());
+	window.addEventListener("pagehide", disconnect);
+	window.addEventListener("pageshow", connect);
+	connect();
 })();

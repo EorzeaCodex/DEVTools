@@ -1,0 +1,105 @@
+"use strict";
+
+const path = require("node:path");
+const crypto = require("node:crypto");
+const {catalog, read} = require("./jobs");
+const {directory, read: readFile, replaceFile} = require("./backups");
+const {check} = require("./public/SkillEditor/model");
+
+const digest = text => crypto.createHash("sha256").update(text).digest("hex");
+function fail(message, status = 422) {
+	throw Object.assign(Error(message), {status});
+}
+
+function parse(text, file) {
+	try { return JSON.parse(text.replace(/^\uFEFF/, "")); }
+	catch { fail("Некорректный JSON в " + file); }
+}
+
+function buildIndex(root) {
+	const {jobs, records} = catalog(root);
+	const index = [];
+	for (const {code, role, label, skills, pve} of jobs) {
+		if (!pve || !["Tank", "Healer", "MeleeDPS", "PhysicalDPS", "MagicalDPS"].includes(role)) continue;
+		const db = parse(read(root, skills), skills);
+		const page = records.get(code).page.replace(/<!--[\s\S]*?-->/g, "");
+		const rows = page.matchAll(/<tr\b[^>]*?\sdb-skill\s*=\s*(["'])(PVE Skill [^"']*)\1/gi);
+		const seen = new Set(), entries = [];
+		for (const [, , key] of rows) {
+			const item = db?.[key];
+			if (!/^PVE Skill \d+$/.test(key) || !item) fail(code + " · Не найдено умение " + key);
+			if (seen.has(key)) fail(code + " · Повторяется " + key);
+			seen.add(key);
+			for (const field of ["name", "level", "skill_icon"]) {
+				const error = check(field, item[field]);
+				if (error) fail([code, key, field, error].join(" · "));
+			}
+			entries.push({skill: item.name, level: "Ур." + item.level, icon: item.skill_icon, "db-skill": key});
+		}
+		if (!entries.length) fail(code + " · На странице не найдены строки PvE");
+		index.push({page_job: code, job: label, skills: entries});
+	}
+	if (!index.length) fail("Нет активных PvE-умений для поиска");
+	return index;
+}
+
+function unique(rows, key, context) {
+	if (!Array.isArray(rows)) fail("Неверный формат каталога · " + context);
+	const map = new Map();
+	rows.forEach((row, i) => {
+		const id = row?.[key];
+		if (typeof id !== "string" || !id || map.has(id)) fail("Проверьте " + key + " · " + context);
+		map.set(id, {row, position: i + 1});
+	});
+	return map;
+}
+
+function compare(before, after) {
+	const changes = [];
+	const old = unique(before, "page_job", "GlobalSearch.json");
+	const next = unique(after, "page_job", "DB");
+	for (const code of new Set([...next.keys(), ...old.keys()])) {
+		const a = old.get(code), b = next.get(code);
+		if (a && b && (a.row.job !== b.row.job || a.position !== b.position)) {
+			changes.push({code, key: "Профессия", from: a.position, to: b.position,
+				before: {skill: a.row.job}, after: {skill: b.row.job}});
+		}
+		const prev = unique(a ? a.row.skills : [], "db-skill", code);
+		const current = unique(b ? b.row.skills : [], "db-skill", code);
+		for (const key of new Set([...current.keys(), ...prev.keys()])) {
+			const x = prev.get(key), y = current.get(key);
+			if (x && y && x.position === y.position &&
+				["skill", "level", "icon"].every(field => x.row[field] === y.row[field])) continue;
+			changes.push({code, key, from: x?.position, to: y?.position, before: x?.row, after: y?.row});
+		}
+	}
+	return changes;
+}
+
+function searchHandler(root, cdn, backups) {
+	return (req, res) => {
+		const save = req.method === "POST";
+		if (req.method !== "GET" && (!save || req.headers.origin !== "http://" + req.headers.host ||
+			req.headers["x-devtools"] !== "search")) fail("Запрос отклонён", 403);
+		const index = buildIndex(root);
+		const file = cdn && path.join(directory(cdn, "data"), "GlobalSearch.json");
+		const bytes = file && readFile(file);
+		const source = bytes?.toString("utf8") || "";
+		const before = bytes ? parse(source, "GlobalSearch.json") : [];
+		const changes = compare(before, index);
+		const json = (source.startsWith("\uFEFF") ? "\uFEFF" : "") +
+			(JSON.stringify(index, null, "\t") + "\n").replaceAll("\n", source.includes("\r\n") ? "\r\n" : "\n");
+		const token = '"' + digest(JSON.stringify([cdn, source, json])) + '"';
+		res.setHeader("Content-Type", "application/json; charset=utf-8");
+		if (!save) return res.end(JSON.stringify({index, changes, token, connected: !!bytes}));
+		if (!bytes) fail("Локальный каталог не подключён", 409);
+		if (req.headers["if-match"] !== token) fail("Данные изменились. Пересоберите поиск и проверьте отличия.", 409);
+		if (!changes.length) fail("Каталог уже обновлён", 409);
+		const backup = backups.snapshot(["data/GlobalSearch.json"], "search");
+		if (backup.files[0].hash !== digest(bytes) || !readFile(file)?.equals(bytes)) fail("Каталог изменился во время сохранения", 409);
+		replaceFile(file, json);
+		res.end(JSON.stringify({backup: backup.id}));
+	};
+}
+
+module.exports = {searchHandler, buildIndex, compare};

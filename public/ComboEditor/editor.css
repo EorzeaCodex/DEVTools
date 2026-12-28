@@ -1,5 +1,5 @@
 .step { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-details summary { color: var(--accent); }
+.card details summary { color: var(--accent); }
 h3.group { margin: 16px 0 6px; font-size: 14px; color: var(--accent); }
 input:not([type=checkbox]), textarea, label select, #add { width: 100%; }
 textarea { min-height: 90px; resize: vertical; }
@@ -7,10 +7,8 @@ label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 
 label :is(input,textarea,select) { font-size: 14px; color: #edf2ff; }
 label.check { display: flex; align-items: center; gap: 7px; }
 input[type=checkbox] { accent-color: var(--accent); }
-.columns { display: grid; grid-template-columns: minmax(245px, 28%) minmax(0, 1fr); gap: 16px; align-items: start; }
+.columns { display: grid; grid-template-columns: var(--sidebar) minmax(0, 1fr); gap: 18px; align-items: start; }
 #status:not(.error), .hint, #filename, small { color: var(--muted); }
-.page-head { margin-bottom: 12px; }
-#status { min-height: 22px; margin-bottom: 14px; }
 #blocks { display: grid; grid-template-columns: minmax(0,1fr); gap: 7px; margin: 14px 0 20px; }
 #blocks button, .skill { text-align: left; display: flex; gap: 10px; align-items: center; overflow-wrap: anywhere; }
 #blocks button[aria-pressed=true] { box-shadow: inset 3px 0 var(--accent); }

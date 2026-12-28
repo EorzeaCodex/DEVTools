@@ -4,7 +4,9 @@ const profession = document.getElementById("profession");
 const statusLabel = document.getElementById("status");
 const copyStatus = document.getElementById("copy-status");
 const retry = document.getElementById("retry");
-let groups = [], options = [];
+const toggleGroups = document.getElementById("toggle-groups");
+const expanded = new Set();
+let options = [];
 const setProfession = createJobPicker(profession, value => {
 	setProfession(value);
 	render();
@@ -19,11 +21,17 @@ function catalogJobs(groups) {
 			names.set(normalize(name), job);
 		}
 	}
-	const values = new Set(groups.map(group => group.job));
-	return [...values].map(value => {
+	const catalog = new Map();
+	for (const {job: value, skills} of groups) {
 		const job = names.get(normalize(value));
-		return job ? {...job, value} : {value, label: value, role: "Other"};
-	});
+		const key = job?.code || value;
+		if (!catalog.has(key)) {
+			const info = job || {label: value, role: "Other"};
+			catalog.set(key, {...info, value, skills: []});
+		}
+		catalog.get(key).skills.push(...skills);
+	}
+	return [...catalog.values()];
 }
 
 async function copyIcon(url, name) {
@@ -49,30 +57,70 @@ function makeTile(skill) {
 	info.append(level);
 	tile.append(image, info);
 	tile.title = "Копировать ссылку · " + skill.skill;
-	tile.onclick = () => copyIcon(image.src, skill.skill);
+	tile.onclick = () => copyIcon(new URL(publicIconUrl(skill.icon), location.href).href, skill.skill);
 	return tile;
+}
+
+function updateToggle() {
+	toggleGroups.disabled = !output.childElementCount;
+	toggleGroups.textContent = output.querySelector("details[open]") ? "Свернуть все" : "Развернуть все";
+}
+
+toggleGroups.onclick = () => {
+	const open = !output.querySelector("details[open]");
+	for (const group of output.children) group.open = open;
+};
+
+function makeGroup(job, matches, filtered) {
+	const group = document.createElement("details");
+	group.className = "icon-group";
+	const heading = document.createElement("summary");
+	if (job.code) heading.append(jobImage(job.code));
+	heading.append(jobName(job));
+	if (job.code) {
+		const badge = document.createElement("small");
+		badge.textContent = job.code;
+		heading.append(badge);
+	}
+	const count = document.createElement("span");
+	count.className = "count";
+	count.textContent = matches.length;
+	heading.append(count);
+	group.append(heading);
+
+	group.ontoggle = () => {
+		if (!group.isConnected) return;
+		if (!filtered) {
+			if (group.open) expanded.add(job.value);
+			else expanded.delete(job.value);
+		}
+		// Не запрашиваем иконки до первого раскрытия профессии.
+		if (group.open && group.childElementCount === 1) {
+			const grid = document.createElement("div");
+			grid.className = "skills-grid";
+			grid.append(...matches.map(makeTile));
+			group.append(grid);
+		}
+		updateToggle();
+	};
+	group.open = filtered || expanded.has(job.value);
+	return group;
 }
 
 function render() {
 	const term = query.value.trim().toLowerCase();
 	const list = document.createDocumentFragment();
 	let total = 0;
-	for (const {job, skills} of groups) {
-		if (profession.value && profession.value !== job) continue;
-		const matches = skills.filter(item => item.skill.toLowerCase().includes(term));
+	const filtered = Boolean(term || profession.value);
+	for (const job of options) {
+		if (profession.value && profession.value !== job.value) continue;
+		const matches = job.skills.filter(item => item.skill.toLowerCase().includes(term));
 		if (!matches.length) continue;
-		const section = document.createElement("section");
-		section.className = "panel";
-		const heading = document.createElement("h2");
-		heading.textContent = job;
-		const grid = document.createElement("div");
-		grid.className = "skills-grid";
-		grid.append(...matches.map(makeTile));
-		section.append(heading, grid);
-		list.append(section);
+		list.append(makeGroup(job, matches, filtered));
 		total += matches.length;
 	}
 	output.replaceChildren(list);
+	updateToggle();
 	statusLabel.textContent = total ? "Найдено умений · " + total : "Умений не найдено. Измените запрос или профессию.";
 }
 
@@ -83,7 +131,7 @@ async function loadSkills() {
 	try {
 		const response = await fetch(cdnUrl(CONFIG.CDN.SEARCH));
 		if (!response.ok) throw new Error("HTTP " + response.status);
-		groups = await response.json();
+		const groups = await response.json();
 		if (!groups.length) throw new Error("Список пуст");
 		options = catalogJobs(groups);
 		setProfession(options.some(job => job.value === profession.value) ? profession.value : "");

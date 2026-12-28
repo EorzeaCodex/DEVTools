@@ -4,7 +4,7 @@
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="robots" content="noindex" />
-		<title>Конструктор комбо | DEVTools · FFXIV RU</title>
+		<title>Конструктор комбо · DEVTools</title>
 		<link rel="icon" href="/Assets/images/icon/icon-32x32.png" />
 		<link rel="stylesheet" href="/Assets/css/style.min.css" />
 		<link rel="stylesheet" href="../Shared/style.css" />
@@ -24,17 +24,26 @@
 	<body class="dev" data-tool="combo">
 		<main class="desk">
 			<header class="page-head">
-				<h1>Конструктор комбо</h1>
-				<div class="actions">
-					<button type="button" id="job">Выбрать профессию</button>
-					<button id="undo" disabled>Отменить</button>
-					<button id="redo" disabled>Повторить</button>
-					<button id="copy" disabled>Копировать JSON</button>
-					<button id="download" disabled>Скачать JSON</button>
-					<button id="save" class="primary" disabled>Сохранить в DB</button>
+				<div class="page-title">
+					<div class="page-text">
+						<h1>Конструктор комбо</h1>
+						<p id="filename" class="page-file hint"></p>
+					</div>
+				</div>
+				<div class="page-actions">
+					<button id="copy" data-icon="copy" disabled>Копировать<span class="detail"> JSON</span></button>
+					<button id="download" data-icon="download" disabled>Скачать<span class="detail"> JSON</span></button>
+					<button id="save" data-icon="save" class="primary" disabled>Сохранить<span class="detail"> в DB</span></button>
 				</div>
 			</header>
-			<p id="status" role="status">Загрузка базы умений…</p>
+			<div class="page-tools">
+				<div class="page-controls">
+					<button type="button" id="job">Выбрать профессию</button>
+					<button id="undo" data-icon="undo" disabled>Отменить</button>
+					<button id="redo" data-icon="redo" disabled>Повторить</button>
+				</div>
+				<p id="status" role="status" class="hint">Загрузка базы умений…</p>
+			</div>
 			<noscript>Для работы конструктора включите JavaScript.</noscript>
 			<div id="workspace" hidden>
 				<div class="columns">
@@ -69,11 +78,10 @@
 				</div>
 				<section class="card output">
 					<div class="bar">
-						<div class="actions">
+						<div class="switcher">
 							<button id="visual" aria-pressed="true">Предпросмотр</button>
 							<button id="source" aria-pressed="false">JSON</button>
 						</div>
-						<code id="filename"></code>
 					</div>
 					<div id="scroll"><div id="preview"></div></div>
 					<textarea id="json" aria-label="Готовый JSON" readonly hidden></textarea>

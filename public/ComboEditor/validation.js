@@ -18,6 +18,21 @@ function sameShape(part, template) {
 		&& Object.keys(part).every(k => k in template);
 }
 
+function validateReferences(value, keys) {
+	if (!value || typeof value !== "object") return;
+	if (Object.hasOwn(value, "skill")) {
+		for (const field of ["skill", "previous", "alternate"]) {
+			if (!Object.hasOwn(value, field)) continue;
+			const ref = value[field];
+			if (typeof ref !== "string" || !/^PVE Skill \d+$/.test(ref) || (keys && !keys.has(ref))) {
+				throw new Error("Неизвестное умение в комбо: " + ref);
+			}
+			if (field !== "skill" && ref === value.skill) throw new Error(ref + " ссылается на себя в комбо.");
+		}
+	}
+	for (const part of Object.values(value)) validateReferences(part, keys);
+}
+
 function validateCombo(data, original) {
 	const blocks = value => value.forms ?? value.combos;
 	if (!data || !Array.isArray(blocks(data)) || !blocks(data).length || typeof data.title !== "string" || !data.title.trim() || Boolean(data.forms) !== Boolean(original.forms) || (data.forms && data.combos)) {
@@ -29,9 +44,10 @@ function validateCombo(data, original) {
 	if (Object.keys(data).some(key => key !== "note" && !Object.hasOwn(original, key))) throw new Error("Неизвестное поле комбо");
 	if (data.note != null && typeof data.note !== "string") throw new Error("Проверьте поле note");
 	if (original.forms && !sameShape(data.arrow, original.arrow)) throw new Error("Проверьте стрелки между формами.");
+	validateReferences(blocks(data));
 	blocks(data).forEach((block, i) => {
 		if (!blocks(original).some(t => sameShape(block, t))) throw new Error("Неизвестная схема в блоке " + (i + 1));
 	});
 }
 
-if (typeof module !== "undefined") module.exports = {validateCombo};
+if (typeof module !== "undefined") module.exports = {validateCombo, validateReferences};

@@ -10,6 +10,7 @@
 	<link rel="stylesheet" href="../Shared/professions.css">
 	<link rel="stylesheet" href="../Shared/job-picker.css">
 	<link rel="stylesheet" href="editor.css">
+	<link rel="stylesheet" href="guide.css">
 	<script defer src="../Shared/navigation.js"></script>
 	<script defer src="/Assets/js/config.js"></script>
 	<script defer src="/Assets/js/Core/CoreJob.js"></script>
@@ -19,29 +20,46 @@
 	<script defer src="editor.js"></script>
 	<script defer src="../Shared/professions.js"></script>
 	<script defer src="../Shared/job-picker.js"></script>
-	<script defer src="job-picker.js"></script>
+	<script defer src="guide-diff.js"></script>
+	<script defer src="guide-preview.js"></script>
+	<script defer src="guide.js"></script>
 	<script defer src="panels.js"></script>
 </head>
 <body class="dev" data-tool="abilities">
 	<main class="desk">
 		<header class="page-head">
-			<div>
-				<h1>Редактор умений</h1>
-				<p id="source" class="skill-source hint"></p>
+			<div class="page-title">
+				<div class="page-text">
+					<h1>Редактор умений</h1>
+					<p id="source" class="page-file hint"></p>
+				</div>
 			</div>
-			<div class="actions">
-				<button id="download" disabled>Скачать JSON</button>
-				<button class="primary" id="save" disabled>Сохранить в DB</button>
+			<div class="page-actions">
+				<button id="guide-open" data-icon="compare" hidden>Сверка<span class="detail"> с FFXIV EU</span></button>
+				<button id="download" data-icon="download" disabled>Скачать<span class="detail"> JSON</span></button>
+				<button class="primary" id="save" data-icon="save" disabled>Сохранить<span class="detail"> в DB</span></button>
 			</div>
 		</header>
-		<div class="bar toolbar">
-			<button type="button" id="job">Выбрать профессию</button>
-			<a id="role-jump" href="#role-panel" hidden>Ролевые умения ↓</a>
+		<div class="page-tools">
+			<div class="page-controls">
+				<button type="button" id="job">Выбрать профессию</button>
+				<a id="role-jump" href="#role-panel" hidden>Ролевые умения ↓</a>
+			</div>
 			<p id="status" role="status" class="skill-status hint">Загружаю умения…</p>
 		</div>
 		<div id="workspace" hidden>
 			<section class="preview" aria-label="Предпросмотр на сайте">
-				<div tabindex="0" class="scroll"><table><thead id="columns"></thead><tbody id="preview"></tbody></table></div>
+				<div tabindex="0" class="scroll">
+					<table>
+						<thead id="columns"></thead>
+						<tbody id="preview" aria-label="Наша DB"></tbody>
+						<tbody id="se-preview" class="se-preview" aria-label="FFXIV EU" hidden></tbody>
+					</table>
+				</div>
+				<div class="se-load" id="se-load" hidden>
+					<button type="button" id="se-show">Загрузить с FFXIV EU</button>
+					<span id="se-status" role="status"></span>
+				</div>
 			</section>
 			<div class="layout">
 				<section class="panel library">
@@ -93,6 +111,34 @@
 			<p id="role-status" role="status" class="skill-status hint"></p>
 		</section>
 	</main>
+	<dialog id="guide-dialog" aria-labelledby="guide-title">
+		<div class="bar">
+			<div><h2 id="guide-title">Сверка с FFXIV EU</h2><p class="hint" id="guide-date"></p></div>
+			<div class="actions">
+				<a id="guide-link" target="_blank" rel="noopener" hidden>FFXIV EU ↗</a>
+				<button id="guide-reload">Обновить с FFXIV EU</button>
+				<button id="guide-close" aria-label="Закрыть">Закрыть</button>
+			</div>
+		</div>
+		<p id="guide-status" class="hint" role="status"></p>
+		<div class="actions" id="guide-tools" hidden>
+			<div class="switcher">
+				<button id="guide-db" aria-pressed="true">Наша DB</button>
+				<button id="guide-history" aria-pressed="false">Снимок FFXIV EU</button>
+			</div>
+			<select id="guide-filter" aria-label="Фильтр различий">
+				<option value="all">Все умения</option>
+				<option value="order">Состав и порядок</option>
+				<option value="changes">Все различия</option>
+			</select>
+			<input id="guide-query" class="find" type="search" placeholder="Название или ключ" aria-label="Поиск умения">
+		</div>
+		<div id="guide-content" tabindex="0"></div>
+		<div id="guide-footer" class="bar" hidden>
+			<p class="hint" id="guide-note"></p>
+			<button id="guide-remember">Сохранить снимок FFXIV EU</button>
+		</div>
+	</dialog>
 	<dialog id="add-dialog" aria-labelledby="add-title">
 		<form id="add-form">
 			<h2 id="add-title">Новое умение</h2>

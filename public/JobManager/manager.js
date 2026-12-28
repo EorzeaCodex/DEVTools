@@ -97,6 +97,7 @@
 	function select(job) {
 		current = job;
 		setJob(job?.code || "");
+		$("job-file").textContent = job ? "/Page/" + job.code + ".html" : "Новая профессия";
 		autoName = !job;
 		const data = job || {role: "Tank", pve: true, pvp: true, links: [""]};
 		for (const id of fields) $(id).value = data[id] || "";

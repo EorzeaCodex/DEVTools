@@ -1,0 +1,17 @@
+#summary { margin: 16px 0; }
+#rows { max-height: 65vh; overflow: auto; scrollbar-width: thin; }
+.row { display: grid; grid-template-columns: 220px 105px repeat(2, minmax(0, 1fr)); gap: 12px; align-items: center; padding: 16px 6px; border-top: 1px solid var(--line); }
+.all .row { grid-template-columns: 220px 1fr 80px; padding-block: 9px; }
+.job, .value { display: flex; align-items: center; gap: 9px; }
+.job strong { width: 36px; }
+.value { flex-wrap: wrap; gap: 5px 10px; overflow-wrap: anywhere; }
+.value small, .value code { width: 100%; }
+.row code { color: var(--muted); font-size: 12px; }
+.kind { color: var(--tone); }
+.highlight { color: #ffba97; font-weight: 600; }
+.value:last-child .highlight { color: #8fe6bf; }
+.empty { padding: 36px 0; text-align: center; color: var(--muted); }
+@media (max-width: 1150px) {
+	.row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.kind { text-align: right; }
+}

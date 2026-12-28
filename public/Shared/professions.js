@@ -8,6 +8,15 @@ function jobName(job) {
 	return job.label || job.name.replace(/([a-z])([A-Z])/g, "$1 $2");
 }
 
+// В редакторе иконки могут загружаться с локального сервера.
+// В буфер обмена и базу должны попадать адреса, пригодные для публикации.
+function publicIconUrl(icon) {
+	const url = getIconUrl(icon);
+	const {CDN, PUBLIC_CDN} = CONFIG.SITE;
+	if (!PUBLIC_CDN || !url.startsWith(CDN + "/")) return url;
+	return PUBLIC_CDN.replace(/\/+$/, "") + url.slice(CDN.length);
+}
+
 function jobImage(code) {
 	const icon = new Image(30, 30);
 	icon.alt = "";

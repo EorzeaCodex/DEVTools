@@ -8,7 +8,9 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const {validateCombo} = require("./public/ComboEditor/validation.js");
 
+const {searchHandler} = require("./global-search");
 const {handleOrder} = require("./skill-order");
+const {guideHandler} = require("./se-guide");
 const {handleJobs} = require("./jobs");
 const {listArticles, loadArticle} = require("./gold-saucer");
 const GSArticle = require("./public/GSEditor/article");
@@ -55,18 +57,22 @@ async function saveDatabase(req, file, backups, url, kind) {
 	if (req.headers["if-match"] !== version(current)) {
 		fail(412, "Файл изменился на диске. Скачайте черновик и сравните обе версии.");
 	}
-	const source = current.toString("utf8").replace(/^\uFEFF/, "");
+	const text = current.toString("utf8");
+	const source = text.replace(/^\uFEFF/, "");
 	try {
 		const data = JSON.parse(json);
 		if (kind === "gold") {
 			if (typeof data?.body !== "string") fail(422, "Ожидается содержимое статьи");
-			json = GSArticle.replace(current.toString("utf8"), data.body);
+			json = GSArticle.replace(text, data.body);
 		} else {
 			const original = JSON.parse(source);
 			if (kind === "skills") {
 				SkillData.validate(data, original);
-				json = (current[0] === 0xef ? "\uFEFF" : "") + SkillData.serialize(data, source);
-			} else validateCombo(data, original);
+				json = SkillData.serialize(data, text);
+			} else {
+				validateCombo(data, original);
+				if (text.startsWith("\uFEFF")) json = "\uFEFF" + json;
+			}
 		}
 	} catch (error) {
 		fail(422, error instanceof SyntaxError ? "Некорректный JSON" : error.message);
@@ -87,7 +93,7 @@ const toolPages = new Map([
 	["/", "/DEVTools/DEVPage.html"],
 	["/GSEditor/builder", "/DEVTools/GSEditor/builder.html"],
 ]);
-for (const name of ["JobManager", "SkillEditor", "ComboEditor", "SkillViewer", "GSEditor", "Backups"]) {
+for (const name of ["JobManager", "SkillEditor", "ComboEditor", "SkillViewer", "GlobalSearch", "GSEditor", "Backups"]) {
 	toolPages.set("/" + name, "/DEVTools/" + name + "/index.html");
 }
 
@@ -120,11 +126,34 @@ function localPage(html, file) {
 		.replace(/(<a\b[^>]*?\shref=["'])(\/?(?:(?:Page|GoldSaucer)\/)?[\w-]+)\.html(?=[?#"'])/gi, "$1$2");
 }
 
+function findCdn(website, setting = "auto") {
+	if (!setting) return null;
+	if (setting !== "auto") return fs.realpathSync(path.resolve(__dirname, setting));
+
+	// Проверяем только известные имена рядом с сайтом, без обхода других репозиториев.
+	for (const name of ["JobUpdates", "FFXIVJobUpdatesRU"]) {
+		const root = path.join(path.dirname(website), name);
+		try {
+			const data = path.join(root, "data");
+			const directories = [root, data, path.join(data, "icons")];
+			if (!directories.every(dir => fs.lstatSync(dir, {throwIfNoEntry: false})?.isDirectory())) continue;
+			if (["GlobalSearch.json", "UpdateFlags.json"].every(file =>
+				fs.lstatSync(path.join(data, file), {throwIfNoEntry: false})?.isFile())) return root;
+		} catch (error) {
+			console.warn("CDN ·", name, error.message);
+		}
+	}
+	return null;
+}
+
 function createServer(options, backupBase = __dirname) {
 	const website = fs.realpathSync(path.resolve(__dirname, options.website));
 	const tools = path.join(__dirname, "public");
 	const backups = createBackups(website, backupBase);
-	const cdn = options.cdn ? fs.realpathSync(path.resolve(__dirname, options.cdn)) : null;
+	const guide = guideHandler(website, backupBase);
+	const cdn = findCdn(website, options.cdn);
+	const searchCopies = cdn && createBackups(cdn, backupBase, true);
+	const search = searchHandler(website, cdn, searchCopies);
 	resolveFile(website, ["Assets", "js", "config.js"]);
 	resolveFile(tools, ["DEVPage.html"]);
 	const server = http.createServer(async (req, res) => {
@@ -143,9 +172,15 @@ function createServer(options, backupBase = __dirname) {
 				fail(400, "Недопустимый адрес");
 			}
 			if (reload && url === "/__dev/changes" && req.method === "GET") return reload.changes(req, res);
+			if (url === "/__dev/search") return search(req, res);
+			if (url === "/__dev/search/backups" || url.startsWith("/__dev/search/backups/")) {
+				if (!searchCopies) fail(409, "Локальный CDN не подключён");
+				return await searchCopies.handle(req, res, url.replace("/search/", "/"));
+			}
 			if (url === "/__dev/backups" || url.startsWith("/__dev/backups/")) {
 				return await backups.handle(req, res, url);
 			}
+			if (url.startsWith("/__dev/skills/guide/")) return await guide(req, res, url);
 			if (url.startsWith("/__dev/skills/")) return await handleOrder(req, res, url, website, backups);
 			if (url === "/__dev/jobs" || url.startsWith("/__dev/jobs/")) return await handleJobs(req, res, url, website, backups);
 			if (url === "/__dev/gold" || url.startsWith("/__dev/gold/")) {
@@ -207,7 +242,7 @@ function createServer(options, backupBase = __dirname) {
 				return res.end(data);
 			}
 			if (cdn && url === "/Assets/js/config.js") {
-				return res.end(fs.readFileSync(file, "utf8") + '\nCONFIG.SITE.CDN = "/CDN";\n');
+				return res.end(fs.readFileSync(file, "utf8") + '\nCONFIG.SITE.PUBLIC_CDN = CONFIG.SITE.CDN;\nCONFIG.SITE.CDN = "/CDN";\n');
 			}
 			if (req.method === "HEAD") return res.end();
 			fs.createReadStream(file).on("error", () => res.destroy()).pipe(res);
@@ -219,6 +254,7 @@ function createServer(options, backupBase = __dirname) {
 			res.end(error.status ? error.message : missing ? "Файл не найден" : "Ошибка локального сервера");
 		}
 	});
+	server.cdn = cdn;
 	const reload = options.liveReload === false ? null : liveReload(server, {website, tools, cdn});
 	return server;
 }
@@ -227,7 +263,7 @@ module.exports = {createServer};
 
 if (require.main === module) {
 	const local = path.join(__dirname, "config.local.json");
-	const options = {website: "../FFXIVJobGuideRU", cdn: null, port: 5500, liveReload: true, openBrowser: true};
+	const options = {website: "../FFXIVJobGuideRU", cdn: "auto", port: 5500, liveReload: true, openBrowser: true};
 	if (fs.existsSync(local)) Object.assign(options, JSON.parse(fs.readFileSync(local, "utf8").replace(/^\uFEFF/, "")));
 	const server = createServer(options);
 	server.on("error", error => {
@@ -236,6 +272,7 @@ if (require.main === module) {
 	});
 	server.listen(options.port, "127.0.0.1", () => {
 		const url = "http://127.0.0.1:" + server.address().port + "/";
+		console.log("CDN       " + (server.cdn || "из настроек сайта"));
 		if (options.openBrowser) openBrowser(url);
 		console.log("DEVTools  " + url + "\nСайт      " + url + "index\nCtrl+C — остановить сервер");
 	});

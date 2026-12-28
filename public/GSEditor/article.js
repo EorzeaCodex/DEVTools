@@ -8,8 +8,10 @@ const GSArticle = (() => {
 	const error = message => { throw Error(message); };
 
 	function split(source) {
-		const start = /<div\s+class="gs_wrapper"\s*>/g;
-		if (!start.exec(source)) error("Не найден контейнер gs_wrapper");
+		const start = /<!--[\s\S]*?-->|<div\s+class="gs_wrapper"\s*>/g;
+		let wrapper;
+		do { wrapper = start.exec(source); } while (wrapper?.[0].startsWith("<!--"));
+		if (!wrapper) error("Не найден контейнер gs_wrapper");
 		const from = start.lastIndex;
 		const divs = /<!--[\s\S]*?-->|<\/?div\b[^>]*>/gi;
 		divs.lastIndex = from;

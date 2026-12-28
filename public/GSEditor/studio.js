@@ -60,7 +60,7 @@
 		file = name;
 		tag = version;
 		body = original = article.body.replaceAll("\r\n", "\n");
-		$("file").textContent = "GoldSaucer/" + file;
+		$("file").textContent = "/GoldSaucer/" + file;
 		$("mode").hidden = !!tag;
 		$("mode").textContent = ref
 			? "Открыт снимок " + ref.replace(/^refs\/(heads|remotes)\//, "") + ". Можно править и скачать HTML. Для записи откройте ветку GoldSaucer, обновите список и импортируйте черновик."

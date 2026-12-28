@@ -4,7 +4,7 @@
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<meta name="robots" content="noindex">
-	<title>Gold Saucer | DEVTools · FFXIV RU</title>
+	<title>Gold Saucer · DEVTools</title>
 	<link rel="icon" href="/Assets/images/icon/icon-32x32.png">
 	<link rel="stylesheet" href="../Shared/style.css">
 	<link rel="stylesheet" href="studio.css">
@@ -16,19 +16,25 @@
 <body class="dev" data-tool="gs">
 	<main class="desk">
 		<header class="page-head">
-			<div><h1>Gold Saucer</h1><p id="file" class="hint">Редактор статей</p></div>
-			<div class="actions">
-				<a href="/GSEditor/builder" target="_blank" rel="noopener">Конструктор ↗</a>
-				<button id="import">Импорт HTML</button><input id="upload" type="file" accept=".html" hidden>
-				<button id="download" disabled>Скачать HTML</button>
-				<button id="save" class="primary" disabled>Сохранить на сайт</button>
+			<div class="page-title">
+				<div class="page-text">
+					<h1>Gold Saucer</h1>
+					<p id="file" class="page-file hint">Редактор статей</p>
+				</div>
+			</div>
+			<div class="page-actions">
+				<button id="import" data-icon="upload">Импорт<span class="detail"> HTML</span></button>
+				<input id="upload" type="file" accept=".html" hidden>
+				<button id="download" data-icon="download" disabled>Скачать<span class="detail"> HTML</span></button>
+				<button id="save" data-icon="save" class="primary" disabled>Сохранить<span class="detail"> на сайт</span></button>
 			</div>
 		</header>
-		<div class="bar filter">
-			<div class="actions">
+		<div class="page-tools">
+			<div class="page-controls">
 				<select id="page" aria-label="Статья" disabled><option>Загружаю статьи…</option></select>
-				<button id="refresh" title="Перечитать файл с диска">Обновить</button>
+				<button id="refresh" title="Перечитать файл с диска" data-icon="refresh">Обновить</button>
 				<button id="preview" disabled>Вся статья</button>
+				<a href="/GSEditor/builder" target="_blank" rel="noopener">Конструктор ↗</a>
 			</div>
 			<p id="status" role="status" class="hint"></p>
 		</div>
@@ -51,7 +57,7 @@
 				</div>
 				<iframe id="sample" title="Предпросмотр блока" sandbox="allow-same-origin" referrerpolicy="no-referrer"></iframe>
 				<div class="bar editbar">
-					<div class="actions"><button id="visual" aria-pressed="true">Поля</button><button id="html" aria-pressed="false">HTML блока</button></div>
+					<div class="switcher"><button id="visual" aria-pressed="true">Поля</button><button id="html" aria-pressed="false">HTML блока</button></div>
 					<button id="add">＋ Добавить блок</button>
 				</div>
 				<div id="fields"></div>

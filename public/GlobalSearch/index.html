@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="robots" content="noindex">
+	<title>Глобальный поиск · DEVTools</title>
+	<link rel="icon" href="/Assets/images/icon/icon-32x32.png">
+	<link rel="stylesheet" href="../Shared/style.css">
+	<link rel="stylesheet" href="search.css">
+	<script defer src="../Shared/navigation.js"></script>
+	<script defer src="../Shared/professions.js"></script>
+	<script defer src="search.js"></script>
+</head>
+<body class="dev" data-tool="search">
+	<main class="desk">
+		<header class="page-head">
+			<div class="page-title">
+				<div class="page-text">
+					<h1>Глобальный поиск</h1>
+					<p class="hint page-file">/data/GlobalSearch.json</p>
+				</div>
+			</div>
+			<div class="page-actions">
+				<button id="build" data-icon="refresh">Пересобрать поиск</button>
+				<button id="download" data-icon="download" disabled>Скачать<span class="detail"> JSON</span></button>
+				<button class="primary" data-icon="save" id="save" disabled>Сохранить<span class="detail"> в CDN</span></button>
+			</div>
+		</header>
+		<div class="page-tools">
+			<div class="page-controls">
+				<button id="check" data-icon="compare">Проверить изменения</button>
+				<a id="history" href="/Backups?source=search">История копий ↗</a>
+			</div>
+			<p class="hint" id="status" role="status"></p>
+		</div>
+		<section class="panel" id="report" hidden>
+			<div class="bar">
+				<div class="switcher">
+					<button id="diff" aria-pressed="true">Изменения <span class="count" id="total"></span></button>
+					<button id="all" aria-pressed="false">Все умения</button>
+				</div>
+				<input class="find" id="query" type="search" placeholder="Профессия, умение или ключ" aria-label="Поиск по отчёту">
+			</div>
+			<p class="hint" id="summary"></p>
+			<div id="rows"></div>
+		</section>
+	</main>
+</body>
+</html>

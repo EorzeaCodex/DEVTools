@@ -1,6 +1,5 @@
 #tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 24px; }
 .tool-link {
-	--tone: #b1a3ff;
 	--glow: #51418e;
 	--art: url("Shared/combo.svg");
 	position: relative;
@@ -8,7 +7,7 @@
 	display: flex;
 	flex-direction: column;
 	align-items: start;
-	justify-content: end;
+	justify-content: start;
 	padding: 94px 20px 19px;
 	border-radius: 14px;
 	background: radial-gradient(ellipse at 18% 0%, var(--glow), transparent 80%), var(--panel);
@@ -16,11 +15,12 @@
 	color: var(--ink);
 	overflow: hidden;
 }
-.tool-link.jobs { --tone: #91e8af; --glow: #216542; --art: url("Shared/jobs.svg"); }
-.tool-link.abilities { --tone: #ffa8cf; --glow: #85355c; --art: url("Shared/abilities.svg"); }
-.tool-link.backups { --tone: #91c5ff; --glow: #254f8f; --art: url("Shared/backups.svg"); }
-.tool-link.skills { --tone: #73e5d6; --glow: #145956; --art: url("Shared/skills.svg"); }
-.tool-link.gs { --tone: #ffd594; --glow: #75441b; --art: url("Shared/gs.svg"); }
+.tool-link.jobs { --glow: #216542; --art: url("Shared/jobs.svg"); }
+.tool-link.abilities { --glow: #85355c; --art: url("Shared/abilities.svg"); }
+.tool-link.backups { --glow: #254f8f; --art: url("Shared/backups.svg"); }
+.tool-link.skills { --glow: #145956; --art: url("Shared/skills.svg"); }
+.tool-link.search { --glow: #195176; --art: url("Shared/search.svg"); }
+.tool-link.gs { --glow: #75441b; --art: url("Shared/gs.svg"); }
 .tool-link::before, .tool-link::after { content: ""; position: absolute; inset: 0; z-index: -1; }
 .tool-link::before {
 	background: linear-gradient(#ffffff12 1px, transparent 1px), linear-gradient(90deg, #ffffff12 1px, transparent 1px);

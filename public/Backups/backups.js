@@ -1,7 +1,8 @@
 "use strict";
 
 const $ = id => document.getElementById(id);
-const reasons = {manual: "Ручная копия", jobs: "До изменения профессии", gold: "До сохранения Gold Saucer", combo: "До сохранения комбо", skills: "До сохранения умений", restore: "До восстановления"};
+const searchMode = new URLSearchParams(location.search).get("source") === "search";
+const reasons = {search: "До пересборки поиска", manual: "Ручная копия", jobs: "До изменения профессии", gold: "До сохранения Gold Saucer", combo: "До сохранения комбо", skills: "До сохранения умений", restore: "До восстановления"};
 const dateFormat = new Intl.DateTimeFormat("ru-RU", {dateStyle: "short", timeStyle: "medium"});
 const pages = new Map();
 const options = [];
@@ -20,7 +21,7 @@ function message(text, error = false) {
 }
 
 async function request(path = "", body) {
-	const response = await fetch("/__dev/backups" + path, body && {
+	const response = await fetch((searchMode ? "/__dev/search/backups" : "/__dev/backups") + path, body && {
 		method: "POST",
 		headers: {"Content-Type": "application/json", "X-DevTools": "backups"},
 		body: JSON.stringify(body),
@@ -79,7 +80,8 @@ function buildPages() {
 	}
 	const system = ["Assets/js/Core/CoreJob.js", "sitemap.xml"].filter(name => known.has(name));
 	if (system.length) add("jobs", "Реестр профессий и карта сайта", system);
-	if (unassigned.size) add("shared", "Общие данные и меню", [...unassigned]);
+	if (searchMode) add("search", "Глобальный поиск · CDN", [...unassigned]);
+	else if (unassigned.size) add("shared", "Общие данные и меню", [...unassigned]);
 	const initial = pages.has("index.html") ? "index.html" : pages.keys().next().value;
 	setPage(pages.has(previous) ? previous : initial || "");
 }
@@ -217,7 +219,7 @@ $("restore").onclick = () => run(async () => {
 		"\nТекущая версия на диске останется в истории. Несохранённые изменения в других редакторах в копию не попадут.")) return;
 	await request("/restore", {id, name, token});
 	await refresh();
-	message("Восстановлен " + name + ". Проверьте изменения в рабочей копии сайта.");
+	message("Восстановлен " + name + ". Проверьте изменения на диске.");
 });
 $("files").onchange = controls;
 $("refresh").onclick = () => run(refresh);

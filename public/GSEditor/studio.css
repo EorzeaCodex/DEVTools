@@ -1,13 +1,8 @@
-#file { font: 13px/1.6 Consolas, monospace; overflow-wrap: anywhere; }
-.page-head a { color: #ffd594; margin-right: 6px; text-decoration: none; }
-.page-head a:hover { text-decoration: underline; }
-.filter { margin-bottom: 14px; }
-#page { min-width: min(250px, 100%); font-weight: 600; }
 .notice { padding: 11px 15px; border: 1px solid #634a30; border-radius: 9px; color: #ffda9d; background: #31261f; margin-bottom: 16px; }
 #status[data-kind=ok] { color: #84e2bd; }
 #status[data-kind=dirty] { color: #ffd594; }
 #status[data-kind=error] { color: #ffa9a2; }
-#workspace { display: grid; grid-template-columns: minmax(245px, 26%) minmax(0, 1fr); align-items: start; gap: 18px; }
+#workspace { display: grid; grid-template-columns: var(--sidebar) minmax(0, 1fr); align-items: start; gap: 18px; }
 #workspace .work { margin-top: 0; }
 .outline { position: sticky; top: 16px; }
 .outline #search { margin: 14px 0; width: 100%; }
@@ -43,5 +38,4 @@ textarea { resize: vertical; }
 	#workspace { grid-template-columns: minmax(0,1fr); }
 	.outline { position: static; }
 	#list { max-height: 174px; }
-	.page-head a { flex-basis: 100%; }
 }

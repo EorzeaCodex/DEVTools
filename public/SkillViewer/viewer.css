@@ -1,11 +1,46 @@
-#output h2 { font-size: 18px; font-weight: 600; }
-.viewer-status { margin-bottom: 20px; }
-.skills-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,210px),1fr)); gap: 8px; margin-top: 16px; }
+@media (min-width: 731px) {
+	.page-controls { flex: 1 1 440px; flex-wrap: nowrap; }
+	.page-controls .job-trigger { flex: none; }
+	.dev .page-controls .find { width: auto; flex: 1 1 290px; max-width: 320px; }
+}
+#output { display: grid; gap: 9px; }
+.icon-group {
+	min-width: 0;
+	border: 1px solid var(--line);
+	border-radius: 12px;
+	background: var(--panel);
+}
+.icon-group summary {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 12px 18px;
+	border-radius: inherit;
+	color: var(--ink);
+	font-size: 16px;
+	font-weight: 600;
+	list-style: none;
+}
+.icon-group summary::-webkit-details-marker { display: none; }
+.icon-group summary:hover { background: #212631; }
+.icon-group summary small { font-size: 12px; color: var(--muted); }
+.icon-group .count { margin-left: auto; color: var(--tone); background: #203b3d; }
+.icon-group summary::after {
+	content: "";
+	width: 7px;
+	height: 7px;
+	margin: -3px 4px 0 8px;
+	border: solid var(--muted);
+	border-width: 0 2px 2px 0;
+	transform: rotate(45deg);
+}
+.icon-group[open] { border-color: #3a6466; }
+.icon-group[open] summary { color: var(--tone); }
+.icon-group[open] summary::after { margin-top: 4px; transform: rotate(225deg); }
+.skills-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,210px),1fr)); gap: 8px; padding: 14px; border-top: 1px solid var(--line); }
 .dev .icon-tile { display: flex; align-items: center; gap: 10px; text-align: left; overflow-wrap: anywhere; padding: 9px; }
 .icon-tile img { flex: none; width: 42px; height: 42px; border-radius: 7px; background: var(--field); }
 .icon-tile small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
-.dev .page-head .actions { min-width: 0; max-width: 100%; }
 @media (max-width: 620px) {
-	.page-head .actions, #profession { width: 100%; }
 	.skills-grid { grid-template-columns: repeat(auto-fill,minmax(min(100%,180px),1fr)); }
 }

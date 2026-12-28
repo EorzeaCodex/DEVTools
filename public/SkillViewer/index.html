@@ -4,7 +4,7 @@
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="robots" content="noindex" />
-		<title>Иконки умений | DEVTools · FFXIV RU</title>
+		<title>Иконки умений · DEVTools</title>
 		<link rel="icon" href="/Assets/images/icon/icon-32x32.png" />
 		<link rel="stylesheet" href="../Shared/style.css" />
 		<link rel="stylesheet" href="../Shared/professions.css">
@@ -20,16 +20,23 @@
 	<body class="dev" data-tool="skills">
 		<main class="desk">
 			<header class="page-head">
-				<h1>Иконки умений</h1>
-				<div class="actions">
-					<input type="search" class="find" id="query" placeholder="Поиск умения" aria-label="Поиск умения" />
-					<button type="button" id="profession" disabled>Все профессии</button>
+				<div class="page-title">
+					<div class="page-text">
+						<h1>Иконки умений</h1>
+						<p class="hint" id="copy-status" role="status">Нажмите на умение, чтобы скопировать ссылку на иконку</p>
+					</div>
+				</div>
+				<div class="page-actions">
+					<button type="button" id="toggle-groups" aria-controls="output" disabled>Развернуть все</button>
 				</div>
 			</header>
-			<div class="bar viewer-status">
+			<div class="page-tools">
+				<div class="page-controls">
+					<button type="button" id="profession" disabled>Все профессии</button>
+					<input type="search" class="find" id="query" placeholder="Поиск умения" aria-label="Поиск умения" />
+					<button id="retry" hidden>Повторить</button>
+				</div>
 				<p class="hint" role="status" id="status">Загрузка умений…</p>
-				<button id="retry" hidden>Повторить</button>
-				<p class="hint" id="copy-status" role="status">Нажмите на умение, чтобы скопировать ссылку на иконку</p>
 			</div>
 			<div id="output"></div>
 		</main>

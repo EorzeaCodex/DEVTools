@@ -4,7 +4,7 @@
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<meta name="robots" content="noindex">
-	<title>Job Manager | DEVTools · FFXIV RU</title>
+	<title>Редактор профессий · DEVTools</title>
 	<link rel="icon" href="/Assets/images/icon/icon-32x32.png">
 	<link rel="stylesheet" href="../Shared/style.css">
 	<link rel="stylesheet" href="../Shared/professions.css">
@@ -18,14 +18,23 @@
 <body class="dev" data-tool="jobs">
 	<main class="desk">
 		<header class="page-head">
-			<div><h1>Job Manager</h1><p class="hint">Профессии и страницы гайда</p></div>
-			<div class="actions">
-				<button type="button" id="job" disabled>Выбрать профессию</button>
-				<button id="reload">Обновить</button>
-				<button class="primary" id="new" disabled>＋ Новая профессия</button>
+			<div class="page-title">
+				<div class="page-text">
+					<h1>Редактор профессий</h1>
+					<p id="job-file" class="page-file hint"></p>
+				</div>
+			</div>
+			<div class="page-actions">
+				<button id="reload" data-icon="refresh">Обновить</button>
+				<button class="primary" id="new" data-icon="add" disabled>Новая профессия</button>
 			</div>
 		</header>
-		<p id="status" role="status">Загружаю список профессий…</p>
+		<div class="page-tools">
+			<div class="page-controls">
+				<button type="button" id="job" disabled>Выбрать профессию</button>
+			</div>
+			<p id="status" role="status" class="hint">Загружаю список профессий…</p>
+		</div>
 		<div id="workspace" hidden>
 			<aside class="panel library">
 				<div class="bar"><h2>Профессии <span class="count" id="total"></span></h2></div>

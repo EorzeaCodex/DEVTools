@@ -17,6 +17,7 @@
 	const main = createSkillEditor();
 	const roles = createSkillEditor("role-");
 	const editors = [main, roles];
+	const selectGuide = createGuideComparison(main, roles);
 	let current = "", loading = false;
 	const setJob = createJobPicker(job, changeJob, {
 		special: {value: "roles", label: "Общие и ролевые умения"},
@@ -35,7 +36,7 @@
 			const usage = new Map(keys.map(k => [k, Object.keys(pages).filter(id => pages[id].includes(k))]));
 			$("role-code").textContent = code;
 			panel.hidden = $("role-jump").hidden = false;
-			await roles.open("roles", {keys, usage});
+			await roles.open("roles", {code, keys, usage});
 		} catch (error) {
 			panel.hidden = false;
 			$("role-code").textContent = code;
@@ -49,15 +50,16 @@
 			(editors.some(editor => editor.dirty) && !confirm("Сменить базу и потерять несохранённые правки в редакторе?"))) {
 			return;
 		}
-		loading = job.disabled = panel.inert = true;
+		loading = job.disabled = panel.inert = $("guide-open").disabled = true;
 		try {
 			if (await main.open(id)) {
 				current = id;
 				setJob(id);
 				await openRoles(id);
+				await selectGuide(id);
 			}
 		} finally {
-			job.disabled = panel.inert = loading = false;
+			job.disabled = panel.inert = $("guide-open").disabled = loading = false;
 		}
 	}
 
@@ -65,7 +67,7 @@
 		if (editors.some(editor => editor.dirty)) { event.preventDefault(); event.returnValue = true; }
 	});
 	window.addEventListener("devtools:before-reload", event => {
-		if (loading || editors.some(editor => editor.dirty || editor.busy)) event.preventDefault();
+		if (loading || document.querySelector("dialog[open]") || editors.some(editor => editor.dirty || editor.busy)) event.preventDefault();
 	});
 	window.isCurrentSkillFile = (file, version) => editors.every(editor => editor.current(file, version));
 	window.addEventListener("keydown", event => {

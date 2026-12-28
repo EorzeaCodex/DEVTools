@@ -5,6 +5,21 @@ const createJobPicker = (() => {
 	const $ = id => document.getElementById(id);
 	const dialog = document.createElement("dialog");
 	dialog.id = "job-dialog";
+	dialog.setAttribute("closedby", "any");
+	if (!("closedBy" in dialog)) {
+		// В старых браузерах и фон, и отступы внутри окна получают один target.
+		const outside = event => {
+			if (event.target !== dialog) return false;
+			const {left, top, right, bottom} = dialog.getBoundingClientRect();
+			return event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom;
+		};
+		let startedOutside = false;
+		dialog.addEventListener("pointerdown", event => { startedOutside = outside(event); });
+		dialog.addEventListener("click", event => {
+			if (startedOutside && outside(event)) dialog.close();
+			startedOutside = false;
+		});
+	}
 	dialog.setAttribute("aria-labelledby", "job-heading");
 	dialog.innerHTML = `
 		<div class="bar">

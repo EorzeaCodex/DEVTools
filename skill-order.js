@@ -4,6 +4,8 @@ const crypto = require("node:crypto");
 const {catalog, read, commit} = require("./jobs");
 const SkillData = require("./public/SkillEditor/model");
 const SkillOrder = require("./public/SkillEditor/order");
+const {validateReferences} = require("./public/ComboEditor/validation");
+const {localTables} = require("./se-guide");
 const {section} = SkillOrder;
 
 const digest = value => crypto.createHash("sha256").update(value).digest("hex");
@@ -13,7 +15,8 @@ function fail(message, status = 422) {
 
 // Оставляем id на месте. Часть ролевых умений есть только у некоторых профессий.
 function updatePage(html, mapping, changes, additions = {}, placed = new Set()) {
-	const rows = /^[\t ]*<tr\b[^>\r\n]*\bdb-[\w-]+="([^"]+)"[^>\r\n]*>\s*<\/tr>[\t ]*(?:\r?\n)?/gm;
+	const active = html.replace(/<!--[\s\S]*?-->/g, "");
+	const rows = /<!--[\s\S]*?-->|^[\t ]*<tr\b[^>\r\n]*\bdb-[\w-]+="([^"]+)"[^>\r\n]*>\s*<\/tr>[\t ]*(?:\r?\n)?/gm;
 	const groups = new Map();
 	for (const [, key] of html.matchAll(rows)) {
 		if (!mapping.has(key) && !changes.has(key)) continue;
@@ -21,15 +24,15 @@ function updatePage(html, mapping, changes, additions = {}, placed = new Set()) 
 		if (!groups.has(group)) groups.set(group, []);
 		groups.get(group).push(key);
 	}
-	for (const [, key] of html.matchAll(/<tr\b[^>]*\bdb-[\w-]+="([^"]+)"/g)) {
+	for (const [, key] of active.matchAll(/<tr\b[^>]*\bdb-[\w-]+="([^"]+)"/g)) {
 		if (changes.has(key) && !groups.get(section(key))?.includes(key)) {
 			fail("Нестандартная разметка строки " + key + ". Проверьте HTML перед перенумерацией.");
 		}
 	}
 	// В общей базе образец определяет страницы, на которых нужна новая строка.
 	// Дополнительные места создаём в конце таблицы, затем назначаем ключи по порядку.
-	const extra = new Map(), ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
-	const originals = new Map([...html.matchAll(rows)].map(m => [m[1], m[0]]));
+	const extra = new Map(), ids = new Set([...active.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
+	const originals = new Map([...html.matchAll(rows)].filter(m => m[1]).map(m => [m[1], m[0]]));
 	for (const [key, template] of Object.entries(additions)) {
 		if (!originals.has(template)) continue;
 		const keys = groups.get(section(template));
@@ -84,11 +87,48 @@ function updateCombo(text, changes, mapping, replacements, missing) {
 		}
 		return mapping.get(replacement);
 	};
-	const expected = JSON.parse(text, remap);
+	const expected = JSON.parse(text.replace(/^\uFEFF/, ""), remap);
+	if (!missing.size) {
+		try { validateReferences(expected, new Set(mapping.values())); }
+		catch (error) { fail(error.message); }
+	}
 	const result = text.replace(/("(skill|previous|alternate)"\s*:\s*")([^"\\]+)"/g,
 		(_, prefix, key, ref) => prefix + remap(key, ref) + '"');
-	if (JSON.stringify(JSON.parse(result)) !== JSON.stringify(expected)) fail("Проверьте ссылки в файле комбо");
+	if (JSON.stringify(JSON.parse(result.replace(/^\uFEFF/, ""))) !== JSON.stringify(expected)) fail("Проверьте ссылки в файле комбо");
 	return result;
+}
+
+// Состав общей базы сохраняется. Меняем только ссылки на существующие
+// ролевые умения в пределах одного раздела выбранной страницы.
+function prepareRolePage(root, input, jobs, name, before, original) {
+	const {rolePage, data, order} = input;
+	const job = jobs.find(j => j.code === rolePage.code);
+	if (!job || input.code !== "roles" || !Array.isArray(order)) fail("Проверьте страницу профессии");
+	const page = "Page/" + job.code + ".html";
+	const html = read(root, page);
+	const keys = [];
+	const next = html.replace(/<!--[\s\S]*?-->|(<tr\b[^>]*?\sdb-(?:role-action|role-traits|pvp-actions)\s*=\s*["'])([^"']+)(["'])/gi,
+		(match, start, key, quote) => {
+			if (!start) return match;
+			const target = order[keys.length];
+			if (!SkillData.isSkill(original[key]) || typeof target !== "string" || section(key) !== section(target)) {
+				fail("Нельзя менять состав или раздел ролевых умений");
+			}
+			keys.push(key);
+			return start + target + quote;
+		});
+	if (JSON.stringify(keys) !== JSON.stringify(rolePage.keys)) fail("Ролевые умения на странице изменились. Обновите редактор.", 409);
+	if (keys.length !== order.length || new Set(order).size !== keys.length || !order.every(k => keys.includes(k)) || html === next) {
+		fail("Неверный порядок ролевых умений");
+	}
+	try { SkillData.validate(data, original); } catch (error) { fail(error.message); }
+	const files = [{name: page, before: html, after: next}];
+	const edited = Object.keys(original).filter(key => JSON.stringify(data[key]) !== JSON.stringify(original[key]));
+	if (edited.some(key => !keys.includes(key))) fail("Умение отсутствует на этой странице");
+	const after = edited.length ? SkillData.serialize(data, before) : before;
+	if (edited.length) files.push({name, before, after});
+	const token = digest(JSON.stringify([page, html, next, before, after]));
+	return {files, missing: [], token, etag: '"' + digest(after) + '"'};
 }
 
 function prepare(root, input, tag) {
@@ -100,7 +140,8 @@ function prepare(root, input, tag) {
 	const name = roles ? "DB/Skills/RoleActions.json" : job.skills;
 	const before = read(root, name);
 	if (tag !== '"' + digest(before) + '"') fail("База умений изменилась на диске. Обновите редактор.", 412);
-	const original = JSON.parse(before);
+	const original = JSON.parse(before.replace(/^\uFEFF/, ""));
+	if (input.rolePage) return prepareRolePage(root, input, jobs, name, before, original);
 	let arranged;
 	try {
 		if (!additions || Array.isArray(additions) || typeof additions !== "object" || Object.keys(additions).length > 150) {
@@ -185,6 +226,9 @@ async function handleOrder(req, res, url, root, backups) {
 	if (token !== input.token) fail("Зависимые файлы изменились. Проверьте список ещё раз.", 409);
 	if (missing.length) fail("Выберите замену в комбо для " + missing.join(", "));
 	const result = commit(root, backups, files, "skills");
+	const code = input.rolePage?.code || input.code;
+	const page = files.find(file => file.name === "Page/" + code + ".html");
+	if (page) result.local = localTables(page.after);
 	res.setHeader("ETag", etag);
 	res.end(JSON.stringify(result));
 }

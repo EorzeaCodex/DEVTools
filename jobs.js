@@ -37,7 +37,7 @@ function read(root, name, optional = false) {
 
 function catalog(root) {
 	const core = read(root, registry), menu = read(root, navigation);
-	const parsed = JSON.parse(menu);
+	const parsed = JSON.parse(menu.replace(/^\uFEFF/, ""));
 	const groups = [...parsed.MenuDoWDoM, ...parsed.MenuDoHDoL];
 	const records = new Map(), jobs = [], inputs = [core, menu];
 	for (const match of core.matchAll(rowPattern)) {
@@ -150,7 +150,7 @@ function plan(root, input) {
 		if (old?.[kind]) fail("Не найден " + name);
 		let template;
 		if (kind === "combo") {
-			const keys = old ? Object.keys(JSON.parse(read(root, old.skills))).filter(k => /^PVE Skill \d+$/.test(k)) : ["PVE Skill 01", "PVE Skill 02"];
+			const keys = old ? Object.keys(JSON.parse(read(root, old.skills).replace(/^\uFEFF/, ""))).filter(k => /^PVE Skill \d+$/.test(k)) : ["PVE Skill 01", "PVE Skill 02"];
 			if (keys.length < 2) fail("Недостаточно умений для комбо");
 			template = {title: "Комбо", description: "", sequenceLabel: "Последовательность комбо", effectLabel: "Эффект",
 				combos: [{layout: "paladin_02", steps: keys.slice(0,2).map(skill => ({skill})), effect: "Описание комбо"}]};
