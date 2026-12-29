@@ -908,6 +908,5 @@ function createSkillEditor(prefix = "") {
 		open, clear, setGuide, guideSection, focusSkill, syncOrder, renameFromGuide, importSkill, removeSkill,
 		get dirty() { return dirty.size > 0; },
 		get busy() { return busy; },
-		current: (file, version) => file !== path || version === tag,
 	};
 }

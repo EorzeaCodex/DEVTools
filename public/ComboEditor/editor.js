@@ -555,24 +555,16 @@ function initEditor() {
 	else message("Нет профессий с комбо.", true);
 }
 
-function isCurrentCombo(path, version) {
-	for (const draft of drafts.values()) {
-		if (getJob(draft.job).files.combo === path) return draft.version === version;
-	}
-	return false;
-}
-
 function protectDrafts(event) {
 	for (const draft of drafts.values()) {
 		const json = serialize(draft.data);
-		if (json === serialize(draft.original) || (event.type === "beforeunload" && json === draft.exported)) continue;
+		if (json === serialize(draft.original) || json === draft.exported) continue;
 		event.preventDefault();
-		if (event.type === "beforeunload") event.returnValue = true;
+		event.returnValue = true;
 		break;
 	}
 }
 
 window.addEventListener("beforeunload", protectDrafts);
-window.addEventListener("devtools:before-reload", protectDrafts);
 
 initEditor();

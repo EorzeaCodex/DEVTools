@@ -6,23 +6,30 @@
 		const url = new URL(address, location.href);
 		if (url.origin === location.origin) {
 			const path = decodeURIComponent(url.pathname);
-			resources.add(path.replace(/^\/__dev\/gold\//, "/GoldSaucer/")
-				.replace(/^\/(Page|GoldSaucer)\/[\w-]+$/, "$&.html"));
+			if (/\.(css|js|json)$/i.test(path) && !path.startsWith("/DEVTools/")) resources.add(path);
 		}
 	}
-	// Включает динамические запросы CoreDB, импорты модулей и изображения.
+	// Учитываем только загруженные на этой странице стили, модули и базы.
 	for (const script of document.scripts) if (script.src) remember(script.src);
 	const observer = new PerformanceObserver(list => {
 		for (const entry of list.getEntries()) remember(entry.name);
 	});
 	observer.observe({type: "resource", buffered: true});
 
+	let reloading = false;
 	function reloadPage(reason, manual = false) {
-		// В окне поиска новые иконки становятся отслеживаемыми прямо во время ввода.
+		if (reloading) return;
+		const preloader = document.getElementById("page-preloader");
+		const loading = document.readyState === "interactive" || document.readyState === "loading" ||
+			(preloader && !preloader.classList.contains("done"));
+		const recentReload = window.performance?.getEntriesByType("navigation")[0]?.type === "reload" &&
+			window.performance.now() < 3000;
+		// Не сбрасываем запрос и не запускаем цепочку перезагрузок при старте.
 		const popup = document.getElementById("searchPopup");
 		const search = document.getElementById("search");
 		const searching = (popup && popup.style.display !== "none") || (search?.classList.contains("search-input") && search.value);
-		if ((manual || !searching) && window.dispatchEvent(new Event("devtools:before-reload", {cancelable: true}))) {
+		if (manual || (!loading && !recentReload && !searching)) {
+			reloading = true;
 			location.reload();
 			return;
 		}
@@ -32,21 +39,16 @@
 		notice.type = "button";
 		notice.title = reason;
 		notice.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:9999;max-width:90vw;background:#302c4b;border-color:#b6adff;color:white";
-		notice.textContent = searching ? "Есть изменения · Обновить страницу" : "Файлы изменились · Обновить после сохранения";
+		notice.textContent = "Файлы изменились · Обновить страницу";
 		notice.onclick = () => reloadPage(reason, true);
 		document.body.append(notice);
 	}
 
 	const replacements = new WeakMap();
-	async function update({reset, files}) {
-		if (reset) return reloadPage("Сервер перезапущен или пропущены изменения");
+	function update({reset, files}) {
+		// После переподключения с устаревшим курсором начинаем с текущей версии.
+		if (reset || reloading) return;
 		const relevant = files.filter(file => resources.has(file));
-		// После собственного сохранения оставляем выбранный блок и историю отмены.
-		const current = window.isCurrentArticle || window.isCurrentSkillFile || window.isCurrentCombo;
-		if (current && relevant.length === 1 && /^\/(?:DB\/(Combo|Skills)|GoldSaucer)\//.test(relevant[0])) {
-			const response = await fetch(relevant[0], {method: "HEAD"});
-			if (response.ok && current(relevant[0], response.headers.get("ETag"))) return;
-		}
 		if (relevant.some(file => !file.endsWith(".css"))) return reloadPage(relevant.join("\n"));
 		for (const link of document.querySelectorAll('link[rel="stylesheet"]:not([data-live-pending])')) {
 			const url = new URL(link.href);
@@ -72,7 +74,6 @@
 	}
 
 	let stream;
-	let pending = Promise.resolve();
 
 	function disconnect() {
 		stream?.close();
@@ -84,13 +85,15 @@
 		const source = new EventSource("/__dev/changes?since=" + encodeURIComponent(cursor));
 		stream = source;
 		source.onmessage = event => {
-			if (source !== stream) return;
-			const changes = JSON.parse(event.data);
-			cursor = changes.cursor;
-			pending = pending.then(() => update(changes)).catch(error => {
+			if (source !== stream || reloading) return;
+			try {
+				const changes = JSON.parse(event.data);
+				if (!changes.cursor || changes.cursor === cursor) return;
+				cursor = changes.cursor;
+				update(changes);
+			} catch (error) {
 				console.warn("Live Reload:", error);
-				reloadPage("Ошибка автообновления · " + error.message);
-			});
+			}
 		};
 	}
 

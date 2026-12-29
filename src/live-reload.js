@@ -16,16 +16,36 @@ function openBrowser(url) {
 	child.unref();
 }
 
-function liveReload(server, {website, tools, cdn}) {
+function liveReload(server, {website, cdn, readVersion}) {
 	const session = crypto.randomUUID();
 	const history = [];
 	const watchers = [];
 	const subscribers = new Set();
+	const versions = new Map();
+	const pending = new Set();
 	let revision = 0;
 	let timer;
 
+	// Сигнал fs.watch сам по себе не означает, что содержимое изменилось.
 	function notify() {
 		timer = undefined;
+		const files = [];
+		for (const url of pending) {
+			try {
+				const next = readVersion(url);
+				if (versions.get(url) === next) continue;
+				versions.set(url, next);
+				files.push(url);
+			} catch (error) {
+				// При атомарной замене исходный файл может ненадолго исчезнуть.
+				if (!["ENOENT", "ENOTDIR"].includes(error.code)) console.warn("Live Reload:", error.message);
+			}
+		}
+		pending.clear();
+		if (!files.length) return;
+		history.push(files);
+		if (history.length > 256) history.shift();
+		revision++;
 		for (const send of subscribers) send();
 	}
 
@@ -33,15 +53,11 @@ function liveReload(server, {website, tools, cdn}) {
 		if (!fs.existsSync(root) || fs.lstatSync(root).isSymbolicLink()) return;
 		const watcher = fs.watch(root, {recursive, persistent: false}, (_, name) => {
 			if (!name) return;
-			const parts = name.split(path.sep);
-			if (parts.some(part => part.startsWith("."))) return;
-			if (!recursive && (parts.length !== 1 || !name.endsWith(".html"))) return;
-			if (!/\.(css|js|html|json|png|jpe?g|svg|webp|gif|avif|ico|woff2?|ttf|otf)$/i.test(name)) return;
-			history.push(prefix + parts.join("/"));
-			if (history.length > 256) history.shift();
-			revision++;
-			// Одно сохранение часто вызывает несколько событий записи и переименования.
-			if (subscribers.size && !timer) timer = setTimeout(notify, 150);
+			const url = prefix + name.split(path.sep).join("/");
+			if (!versions.has(url)) return;
+			pending.add(url);
+			clearTimeout(timer);
+			timer = setTimeout(notify, 180);
 		});
 		watcher.on("error", error => console.warn("Live Reload:", error.message));
 		watchers.push(watcher);
@@ -49,10 +65,9 @@ function liveReload(server, {website, tools, cdn}) {
 
 	server.once("listening", () => {
 		watch(website, "/", false);
-		for (const dir of ["Assets/js", "Assets/css", "Assets/images", "DB", "Page", "GoldSaucer"]) {
+		for (const dir of ["Assets/js", "Assets/css", "DB", "Page", "GoldSaucer"]) {
 			watch(path.join(website, dir), "/" + dir + "/");
 		}
-		watch(tools, "/DEVTools/");
 		if (cdn) watch(path.join(cdn, "data"), "/CDN/data/");
 	});
 	server.once("close", () => {
@@ -68,7 +83,7 @@ function liveReload(server, {website, tools, cdn}) {
 		const [id, value] = since.split(":");
 		const count = revision - Number(value);
 		const reset = id !== session || !Number.isInteger(count) || count < 0 || count > history.length;
-		const files = reset || count === 0 ? [] : [...new Set(history.slice(-count))];
+		const files = reset || count === 0 ? [] : [...new Set(history.slice(-count).flat())];
 		return {cursor: cursor(), reset, files};
 	}
 
@@ -92,6 +107,9 @@ function liveReload(server, {website, tools, cdn}) {
 	}
 
 	return {
+		track(url, tag) {
+			if (!versions.has(url)) versions.set(url, tag);
+		},
 		changes(req, res) {
 			const since = new URL(req.url, "http://localhost").searchParams.get("since") || "";
 			if (req.headers.accept === "text/event-stream") {

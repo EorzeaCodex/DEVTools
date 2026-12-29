@@ -5,9 +5,11 @@
 	const job = typeof JOB === "object" ? JOB : null;
 	const host = document.createElement("aside");
 	host.id = "devtools-dock";
+	// Стили внутри Shadow DOM загружаются без блокировки первого кадра.
+	host.style.display = "none";
 	const root = host.attachShadow({mode: "open"});
 	root.innerHTML = `
-		<link rel="stylesheet" href="/DEVTools/Shared/debug.css">
+		<link id="dock-style" rel="stylesheet" href="/DEVTools/Shared/debug.css">
 		<div class="dock">
 			<section id="panel" hidden aria-label="Настройки предпросмотра">
 				<header><strong>Предпросмотр</strong><a href="/" target="_blank" rel="noopener">DEV Tools ↗</a></header>
@@ -34,6 +36,7 @@
 			</button>
 		</div>`;
 	const $ = id => root.getElementById(id);
+	$("dock-style").onload = () => { host.style.display = ""; };
 	const modes = root.querySelectorAll("[data-mode]");
 	const titles = new Map();
 	const storageKey = "devtools.preview";
@@ -42,6 +45,7 @@
 	$("skills").hidden = !job;
 
 	function expand(open) {
+		if ($("panel").hidden === !open) return;
 		$("panel").hidden = !open;
 		$("toggle").setAttribute("aria-expanded", String(open));
 		host.toggleAttribute("data-open", open);

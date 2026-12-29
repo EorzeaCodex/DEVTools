@@ -357,8 +357,6 @@
 	};
 	$("revert").onclick = $("visual").onclick;
 	for (const button of document.querySelectorAll("[data-close]")) button.onclick = () => button.closest("dialog").close();
-	window.isCurrentArticle = (url, version) => url !== "/GoldSaucer/" + file || version === tag;
-	window.addEventListener("devtools:before-reload", e => { if (dirty() || busy) e.preventDefault(); });
 	window.addEventListener("beforeunload", e => {
 		if (dirty()) { e.preventDefault(); e.returnValue = true; }
 	});

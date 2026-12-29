@@ -2,9 +2,14 @@
 	all: initial;
 	position: fixed;
 	bottom: max(14px, env(safe-area-inset-bottom));
-	left: 50%;
-	transform: translateX(-50%);
-	z-index: 2147483646;
+	/* Центр не смещается при появлении полосы прокрутки. */
+	left: 0;
+	width: 100vw;
+	display: flex;
+	justify-content: center;
+	pointer-events: none;
+	/* Прелоадер сайта (9999) закрывает панель до конца загрузки. */
+	z-index: 9998;
 	font: 14px/1.45 "Segoe UI", sans-serif;
 	color: #f3f4fb;
 	color-scheme: dark;
@@ -15,7 +20,8 @@ button, input, summary { cursor: pointer; }
 button { border: 0; background: transparent; color: inherit; font: inherit; }
 :focus-visible { outline: 2px solid #b6adff; outline-offset: 3px; }
 .dock {
-	background: #101117f7;
+	pointer-events: auto;
+	background: #101117;
 	border: 1px solid #424557;
 	border-radius: 22px;
 	box-shadow: 0 6px 26px #05050a55;
@@ -84,6 +90,6 @@ details { margin-top: 12px; }
 pre { margin: 8px 0 0; padding: 10px; background: #101117; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 32dvh; overflow: auto; font: 12px/1.5 Consolas, monospace; }
 #note { font-size: 12px; color: #ffda92; margin: 8px 0 0; }
 @media (prefers-reduced-motion: no-preference) {
-	:host([data-open]) .dock { animation: expand .18s ease-out; transform-origin: bottom; }
+	:host([data-open]) #panel { animation: expand .18s ease-out; transform-origin: bottom; }
 	@keyframes expand { from { opacity: .7; transform: scale(.94); } }
 }

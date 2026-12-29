@@ -157,8 +157,8 @@ test("Preview dock keeps local settings, inspects JSON and links to the selected
 		const window = new EventTarget(), document = new EventTarget(), elements = new Map();
 		let opened, file;
 		class Node {
-			constructor() { this.attrs = new Set(); }
-			setAttribute(name, value) { this[name] = value; }
+			constructor() { this.attrs = new Set(); this.style = {}; this.writes = 0; }
+			setAttribute(name, value) { this[name] = value; this.writes++; }
 			hasAttribute(name) { return this.attrs.has(name); }
 			toggleAttribute(name, on) { if (on) this.attrs.add(name); else this.attrs.delete(name); }
 			querySelector(id) {
@@ -171,7 +171,11 @@ test("Preview dock keeps local settings, inspects JSON and links to the selected
 		node.attachShadow = () => ({getElementById: $, querySelectorAll: () => modes});
 		document.querySelectorAll = () => rows;
 		document.currentScript = {dataset: {live: "true"}};
-		document.body = {append() {}};
+		document.body = {append(host) {
+			assert.equal(host.style.display, "none");
+			assert.equal(typeof $("dock-style").onload, "function");
+		}};
+		$("panel").hidden = true;
 		document.createElement = () => node;
 		window.open = url => opened = url;
 		const JOB = {code: "PLD", files: {skills: "/skills", roleActions: "/roles"}};
@@ -194,6 +198,16 @@ test("Preview dock keeps local settings, inspects JSON and links to the selected
 	const skills = [row("db-skill", "PVE Skill 01"), row("db-skill-pvp", "PVP Skill LB 01"),
 		row("db-role-action", "Shared", "Original"), row("class", "other")];
 	const {node, $, modes, click} = preview(skills);
+	$("dock-style").onload();
+	assert.equal(node.style.display, "");
+	const writes = $("toggle").writes;
+	await click(null);
+	await click(null);
+	assert.equal($("toggle").writes, writes);
+	$("toggle").onclick();
+	assert.ok(node.hasAttribute("data-open"));
+	await click(null);
+	assert.ok(!node.hasAttribute("data-open"));
 	const titles = () => skills.map(item => item.title);
 	assert.deepEqual(titles(), ["", "", "Original", ""]);
 	$("keys").checked = true;
@@ -258,7 +272,15 @@ test("Live reload watches site resources and keeps files on disk intact", async 
 	fs.writeFileSync(path.join(website, "Assets/js/config.js"), "");
 	const page = path.join(website, "Page/PLD.html");
 	fs.writeFileSync(page, "<body>Paladin</body>");
-	const server = createServer({website});
+	const names = ["Page/PLD.html", "DB/Combo/Paladin.json", "Assets/css/style.min.css", "Assets/js/config.js", "index.html"];
+	for (const name of names.slice(1)) fs.writeFileSync(path.join(website, name), "before");
+	let fileEvent;
+	const watch = fs.watch;
+	t.mock.method(fs, "watch", (root, options, callback) => {
+		if (root === path.dirname(page)) fileEvent = callback;
+		return watch(root, options, callback);
+	});
+	const server = createServer({website, cdn: null});
 	await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 	t.after(() => server.close());
 	const origin = "http://127.0.0.1:" + server.address().port;
@@ -267,11 +289,19 @@ test("Live reload watches site resources and keeps files on disk intact", async 
 	assert.match(html, /Shared\/debug\.js/);
 	assert.match(html, /data-page="%2FPage%2FPLD.html"/);
 	assert.equal(fs.readFileSync(page, "utf8"), "<body>Paladin</body>");
+	for (const route of ["/DB/Combo/Paladin.json", "/Assets/css/style.min.css", "/Assets/js/config.js", "/index"]) {
+		assert.match(await (await fetch(origin + route)).text(), /^before/);
+	}
 	const since = html.match(/data-since="([^"]+)"/)[1];
 	const changes = async cursor => (await fetch(origin + "/__dev/changes?since=" + cursor)).json();
 	assert.equal((await changes("old-session")).reset, true);
 	assert.deepEqual((await changes(since)).files, []);
-	const names = ["Page/PLD.html", "DB/Combo/Paladin.json", "Assets/css/style.min.css", "Assets/js/config.js", "index.html"];
+	// Сигналы от наблюдателя без изменения файла не должны двигать курсор.
+	fs.writeFileSync(page, "<body>Paladin</body>");
+	fs.writeFileSync(path.join(website, "Page/WAR.html"), "not loaded");
+	for (let n = 0; n < 300; n++) fileEvent("change", "PLD.html");
+	await new Promise(resolve => setTimeout(resolve, 250));
+	assert.deepEqual(await changes(since), {cursor: since, reset: false, files: []});
 	for (const name of names) fs.writeFileSync(path.join(website, name), "updated");
 	for (let i = 0; i < 50; i++) {
 		await new Promise(resolve => setTimeout(resolve, 50));
@@ -279,6 +309,43 @@ test("Live reload watches site resources and keeps files on disk intact", async 
 		if (result.files.length === names.length) break;
 	}
 	assert.deepEqual((await changes(since)).files.sort(), names.map(name => "/" + name).sort());
+});
+
+test("A saved JSON sends one SSE update, reading and saving identical JSON sends none", async t => {
+	const website = fs.mkdtempSync(path.join(projectRoot, ".test-"));
+	t.after(() => fs.rmSync(website, {recursive: true, force: true}));
+	fs.mkdirSync(path.join(website, "Assets/js"), {recursive: true});
+	fs.mkdirSync(path.join(website, "data"));
+	fs.writeFileSync(path.join(website, "Assets/js/config.js"), "");
+	fs.writeFileSync(path.join(website, "index.html"), "<body>Guide</body>");
+	const file = path.join(website, "data/GlobalSearch.json");
+	fs.writeFileSync(file, "[1]");
+	const server = createServer({website, cdn: website}, website);
+	await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+	t.after(() => { server.close(); server.closeAllConnections(); });
+	const origin = "http://127.0.0.1:" + server.address().port;
+	const html = await (await fetch(origin + "/index")).text();
+	const since = html.match(/data-since="([^"]+)"/)[1];
+	const url = origin + "/__dev/changes?since=" + since;
+	const response = await fetch(url, {headers: {Accept: "text/event-stream"}, signal: AbortSignal.timeout(4000)});
+	const reader = response.body.getReader();
+	try {
+		const fileUrl = "/CDN/data/GlobalSearch.json";
+		assert.equal(await (await fetch(origin + fileUrl + "?v=1")).text(), "[1]");
+		fs.writeFileSync(file, "[2]");
+		fs.writeFileSync(file, "[3]");
+		let received = "";
+		while (!received.includes("data: ")) received += Buffer.from((await reader.read()).value).toString();
+		const data = JSON.parse(received.match(/data: (.*)/)[1]);
+		assert.deepEqual(data.files, [fileUrl]);
+		assert.equal(data.reset, false);
+		assert.equal(await (await fetch(origin + fileUrl + "?v=2")).text(), "[3]");
+		fs.writeFileSync(file, "[3]");
+		await new Promise(resolve => setTimeout(resolve, 300));
+		assert.deepEqual(await (await fetch(url)).json(), data);
+	} finally {
+		await reader.cancel();
+	}
 });
 
 test("Open browser uses the local URL without running a browser during tests", t => {
@@ -701,7 +768,9 @@ test("Short URLs keep editor resources, old bookmarks and site navigation workin
 		assert.equal((await get(url, {method: "HEAD"})).status, 200);
 		const text = await response.text();
 		const file = !page ? "/DEVTools/DEVPage.html" : "/DEVTools/" + (page.includes("/") ? page + ".html" : page + "/index.html");
-		assert.ok(text.includes('data-page="' + encodeURIComponent(file) + '"'), url);
+		const original = fs.readFileSync(path.join(projectRoot, "public", file.slice("/DEVTools/".length)), "utf8");
+		assert.equal(text.match(/<title>.*?<\/title>/)[0], original.match(/<title>.*?<\/title>/)[0], url);
+		assert.doesNotMatch(text, /Shared\/(live-reload|debug)\.js/, url);
 		const base = new URL(text.match(/<base href="([^"]+)"/)[1], response.url);
 		for (const [, ref] of text.matchAll(/(?:src|href)="([^"/][^"]*)"/g)) {
 			const asset = new URL(ref, base);
@@ -1277,8 +1346,9 @@ test("Only the newest live CSS update may replace a working stylesheet", async (
 		EventSource: class { constructor() { stream = this; } },
 		PerformanceObserver: class { observe() {} },
 	});
+	let revision = 0;
 	async function update() {
-		stream.onmessage({data: JSON.stringify({files: ["/style.css"]})});
+		stream.onmessage({data: JSON.stringify({cursor: String(++revision), files: ["/style.css"]})});
 		await new Promise(resolve => setImmediate(resolve));
 		assert.equal(links.size, 2);
 		return [...links].at(-1);
@@ -1291,6 +1361,44 @@ test("Only the newest live CSS update may replace a working stylesheet", async (
 	last.onload();
 	assert.deepEqual([...links], [last]);
 	assert.ok(!("livePending" in last.dataset));
+});
+
+test("Live reload does not loop during startup, after reload, or on SSE reset", async () => {
+	const source = fs.readFileSync(path.join(projectRoot, "public/Shared/live-reload.js"), "utf8");
+	const window = new EventTarget();
+	const elements = new Map();
+	let stream, reloads = 0, now = 0;
+	const location = {href: "http://127.0.0.1:5500/Page/PLD", reload() { reloads++; }};
+	const document = {
+		currentScript: {dataset: {page: "/Page/PLD.html", since: "a"}}, scripts: [], readyState: "interactive",
+		addEventListener() {}, getElementById: id => elements.get(id), createElement: () => ({style: {}}),
+		body: {append: el => elements.set(el.id, el)}, querySelectorAll: () => [],
+	};
+	window.performance = {getEntriesByType: () => [{type: "reload"}], now: () => now};
+	require("node:vm").runInNewContext(source, {
+		document, location, window, Event, console, URL,
+		EventSource: class { constructor() { stream = this; } },
+		PerformanceObserver: class { observe() {} },
+	});
+	let revision = 0;
+	async function change(reset = false) {
+		stream.onmessage({data: JSON.stringify({files: ["/Page/PLD.html"], cursor: String(++revision), reset})});
+		await new Promise(resolve => setImmediate(resolve));
+	}
+	await change();
+	document.readyState = "complete";
+	now = 500;
+	await change();
+	now = 5000;
+	elements.set("page-preloader", {classList: {contains: () => false}});
+	await change();
+	elements.delete("page-preloader");
+	await change(true);
+	assert.equal(reloads, 0);
+	assert.ok(elements.has("reload-notice"));
+	await change();
+	await change();
+	assert.equal(reloads, 1);
 });
 
 test("Live reload keeps the skill search open on PLD, including after an SSE reset", async () => {
@@ -1310,34 +1418,30 @@ test("Live reload keeps the skill search open on PLD, including after an SSE res
 		EventSource: class { constructor() { stream = this; } },
 		PerformanceObserver: class { constructor(fn) { observer = fn; } observe() {} },
 	});
-	const icon = "/CDN/data/icons/fast-blade.png";
-	observer({getEntries: () => [{name: location.origin + icon}]});
+	const catalog = "/CDN/data/GlobalSearch.json";
+	observer({getEntries: () => [{name: location.origin + catalog}]});
+	let revision = 0;
 	async function change(files, reset = false) {
-		stream.onmessage({data: JSON.stringify({files, reset})});
+		stream.onmessage({data: JSON.stringify({cursor: String(++revision), files, reset})});
 		await new Promise(resolve => setImmediate(resolve));
 	}
 	await change(["/Page/WAR.html"]);
 	assert.equal(elements.has("reload-notice"), false);
-	await change([icon]);
+	await change([catalog]);
 	assert.equal(reloads, 0);
 	const notice = elements.get("reload-notice");
 	assert.ok(notice);
-	assert.ok(notice.title.includes(icon));
+	assert.ok(notice.title.includes(catalog));
 	await change([], true);
 	assert.equal(reloads, 0);
 	assert.equal(elements.get("reload-notice"), notice);
+	popup.style.display = "none";
+	elements.set("search", {value: "Fast", classList: {contains: name => name === "search-input"}});
+	await change(["/Page/PLD.html"]);
+	assert.equal(reloads, 0);
+	elements.get("search").value = "";
 	notice.onclick();
 	assert.equal(reloads, 1);
-	popup.style.display = "none";
-	elements.delete("reload-notice");
-	await change(["/Page/PLD.html"]);
-	assert.equal(reloads, 2);
-	elements.set("search", {value: "Fast", classList: {contains: name => name === "search-input"}});
-	await change([], true);
-	assert.equal(reloads, 2);
-	elements.get("search").value = "";
-	await change([], true);
-	assert.equal(reloads, 3);
 });
 
 test("Global Search follows page order, ignores comments and rejects missing skills", t => {

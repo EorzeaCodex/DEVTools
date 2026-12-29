@@ -66,10 +66,6 @@
 	window.addEventListener("beforeunload", event => {
 		if (editors.some(editor => editor.dirty)) { event.preventDefault(); event.returnValue = true; }
 	});
-	window.addEventListener("devtools:before-reload", event => {
-		if (loading || document.querySelector("dialog[open]") || editors.some(editor => editor.dirty || editor.busy)) event.preventDefault();
-	});
-	window.isCurrentSkillFile = (file, version) => editors.every(editor => editor.current(file, version));
 	window.addEventListener("keydown", event => {
 		if (!(event.ctrlKey || event.metaKey) || event.code !== "KeyS") return;
 		event.preventDefault();

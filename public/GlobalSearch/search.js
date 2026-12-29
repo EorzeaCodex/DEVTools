@@ -158,6 +158,5 @@
 		link.click();
 		setTimeout(() => URL.revokeObjectURL(link.href), 10000);
 	};
-	window.addEventListener("devtools:before-reload", event => { if (busy) event.preventDefault(); });
 	run("check");
 })();

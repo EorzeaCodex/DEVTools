@@ -229,23 +229,27 @@ function createServer(options, backupBase = __dirname) {
 				return res.writeHead(204, {ETag: tag}).end();
 			}
 			res.setHeader("Content-Type", type);
-			if (url.endsWith(".html") && req.method === "GET") {
-				const html = localPage(await fs.promises.readFile(file, "utf8"), url, Boolean(reload));
-				return res.end(reload ? reload.inject(html, url) : html);
-			}
-			if (url === "/DB/Menu/Menu.json" && req.method === "GET") {
-				const menu = await fs.promises.readFile(file, "utf8");
-				return res.end(menu.replace(/("link"\s*:\s*")\/"/g, '$1/index"'));
-			}
-			if (kind) {
-				const data = fs.readFileSync(file);
-				res.setHeader("ETag", version(data));
+			if (req.method === "HEAD" && !kind) return res.end();
+			if (/\.(html|css|js|json)$/i.test(url)) {
+				const data = await fs.promises.readFile(file);
+				// Следим за исходными файлами сайта, без вставок сервера и без редакторов.
+				const preview = root !== tools && reload;
+				const tag = (kind || preview) && version(data);
+				if (kind) res.setHeader("ETag", tag);
+				if (req.method === "HEAD") return res.end();
+				if (preview) reload.track(url, tag);
+				if (url.endsWith(".html")) {
+					const html = localPage(data.toString("utf8"), url, Boolean(preview));
+					return res.end(preview ? reload.inject(html, url) : html);
+				}
+				if (url === "/DB/Menu/Menu.json") {
+					return res.end(data.toString("utf8").replace(/("link"\s*:\s*")\/"/g, '$1/index"'));
+				}
+				if (cdn && url === "/Assets/js/config.js") {
+					return res.end(data.toString("utf8") + '\nCONFIG.SITE.PUBLIC_CDN = CONFIG.SITE.CDN;\nCONFIG.SITE.CDN = "/CDN";\n');
+				}
 				return res.end(data);
 			}
-			if (cdn && url === "/Assets/js/config.js") {
-				return res.end(fs.readFileSync(file, "utf8") + '\nCONFIG.SITE.PUBLIC_CDN = CONFIG.SITE.CDN;\nCONFIG.SITE.CDN = "/CDN";\n');
-			}
-			if (req.method === "HEAD") return res.end();
 			fs.createReadStream(file).on("error", () => res.destroy()).pipe(res);
 		} catch (error) {
 			const missing = ["ENOENT", "ENOTDIR"].includes(error.code);
@@ -256,7 +260,14 @@ function createServer(options, backupBase = __dirname) {
 		}
 	});
 	server.cdn = cdn;
-	const reload = options.liveReload === false ? null : liveReload(server, {website, tools, cdn});
+	const reload = options.liveReload === false ? null : liveReload(server, {
+		website, cdn,
+		readVersion(url) {
+			const localCdn = cdn && url.startsWith("/CDN/");
+			const parts = url.slice(localCdn ? 5 : 1).split("/");
+			return version(fs.readFileSync(resolveFile(localCdn ? cdn : website, parts)));
+		},
+	});
 	return server;
 }
 

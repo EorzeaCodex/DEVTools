@@ -281,8 +281,7 @@ document.onclick = (e) => {
 function protectDrafts(event) {
 	if (!canvas.childElementCount || getCleanHTML(canvas).trim() === copiedHTML) return;
 	event.preventDefault();
-	if (event.type === "beforeunload") event.returnValue = true;
+	event.returnValue = true;
 }
 
 window.addEventListener("beforeunload", protectDrafts);
-window.addEventListener("devtools:before-reload", protectDrafts);

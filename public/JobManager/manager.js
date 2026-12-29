@@ -201,7 +201,6 @@
 			$("status").scrollIntoView({block: "nearest"});
 		}
 	};
-	window.addEventListener("devtools:before-reload", e => { if (dirty || busy) e.preventDefault(); });
 	window.addEventListener("beforeunload", e => {
 		if (dirty) { e.preventDefault(); e.returnValue = true; }
 	});
