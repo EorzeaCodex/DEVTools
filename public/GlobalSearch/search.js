@@ -11,44 +11,90 @@
 		return item;
 	}
 
+	const skillGroups = new Map(), changeGroups = new Map();
+
+	function updateToggle() {
+		$("toggle-groups").textContent = $("rows").querySelector("details[open]") ? "Свернуть все" : "Развернуть все";
+	}
+
+	$("toggle-groups").onclick = () => {
+		const open = !$("rows").querySelector("details[open]");
+		for (const group of $("rows").querySelectorAll("details")) group.open = open;
+	};
+
+	function changeRow({key, before, after, from, to}) {
+		const row = node("div", null, "row");
+		row.append(node("code", key));
+		const kind = !before ? "Добавлено" : !after ? "Удалено" : from !== to ? "Перенос" : "Изменено";
+		row.append(node("span", kind, "kind"));
+		for (const [item, pos, label] of [[before, from, "В каталоге"], [after, to, "После сборки"]]) {
+			const box = node("div", null, "value");
+			box.append(node("small", label, "hint"));
+			if (!item) box.append("—");
+			else {
+				box.append(node("strong", item.skill));
+				if (item.level) box.append(node("span", item.level, before?.level !== after?.level ? "highlight" : "hint"));
+				if (from !== to) box.append(node("span", "№ " + pos, "hint"));
+				if (item.icon && before?.icon !== after?.icon) box.append(node("code", item.icon));
+			}
+			row.append(box);
+		}
+		return row;
+	}
+
 	function draw() {
 		if (!plan) return;
 		$("all").setAttribute("aria-pressed", showAll);
 		$("diff").setAttribute("aria-pressed", !showAll);
 		const query = $("query").value.trim().toLowerCase();
-		const names = new Map(plan.index.map(job => [job.page_job, job.job]));
-		const rows = showAll ? plan.index.flatMap(job => job.skills.map((after, i) =>
-			({code: job.page_job, key: after["db-skill"], after, to: i + 1}))) : plan.changes;
-		const list = document.createDocumentFragment();
-		for (const {code, key, before, after, from, to} of rows) {
-			if (![code, key, names.get(code), before?.skill, after?.skill].join(" ").toLowerCase().includes(query)) continue;
-			const row = node("div", null, "row");
-			const job = node("div", null, "job");
-			job.append(jobImage(code), node("strong", code), node("code", key));
-			row.append(job);
-			if (showAll) {
-				row.append(node("strong", after.skill), node("span", after.level, "hint"));
-			} else {
-				const kind = !before ? "Добавлено" : !after ? "Удалено" : from !== to ? "Перенос" : "Изменено";
-				row.append(node("span", kind, "kind"));
-				for (const [item, pos, label] of [[before, from, "В каталоге"], [after, to, "После сборки"]]) {
-					const box = node("div", null, "value");
-					box.append(node("small", label, "hint"));
-					if (!item) box.append("—");
-					else {
-						box.append(node("strong", item.skill));
-						if (item.level) box.append(node("span", item.level, before?.level !== after?.level ? "highlight" : "hint"));
-						if (from !== to) box.append(node("span", "№ " + pos, "hint"));
-						if (item.icon && before?.icon !== after?.icon) box.append(node("code", item.icon));
-					}
-					row.append(box);
-				}
-			}
-			list.append(row);
+		const states = showAll ? skillGroups : changeGroups;
+		const groups = new Map();
+		for (const {page_job: code, job, skills} of plan.index) {
+			groups.set(code, {name: job, rows: showAll ? skills : []});
 		}
-		if (!list.childElementCount) list.append(node("p", rows.length ? "Совпадений нет." : "Каталог совпадает с базой.", "empty"));
+		if (!showAll) {
+			for (const change of plan.changes) {
+				// Удалённая профессия может уже отсутствовать в новой базе.
+				if (!groups.has(change.code)) groups.set(change.code, {name: change.code, rows: []});
+				groups.get(change.code).rows.push(change);
+			}
+		}
+
+		const list = document.createDocumentFragment();
+		for (const [code, {name, rows}] of groups) {
+			const matches = !query || (code + " " + name).toLowerCase().includes(query) ? rows :
+				rows.filter(item => (showAll ? [item["db-skill"], item.skill, item.level] :
+					[item.key, item.before?.skill, item.after?.skill, item.before?.level, item.after?.level]).join(" ").toLowerCase().includes(query));
+			if (!matches.length) continue;
+
+			const group = node("details", null, "job-group");
+			const heading = node("summary");
+			heading.append(jobImage(code), node("strong", name));
+			if (name !== code) heading.append(node("small", code));
+			heading.append(node("span", matches.length, "count"));
+			group.append(heading);
+			group.open = Boolean(query) || (states.get(code) ?? !showAll);
+			group.ontoggle = () => {
+				if (!group.isConnected) return;
+				if (!query) states.set(code, group.open);
+				updateToggle();
+			};
+			for (const item of matches) {
+				if (showAll) {
+					const row = node("div", null, "row");
+					row.append(node("code", item["db-skill"]), node("strong", item.skill), node("span", item.level, "hint"));
+					group.append(row);
+				} else group.append(changeRow(item));
+			}
+			list.append(group);
+		}
+		$("toggle-groups").hidden = !list.childElementCount;
+		if (!list.childElementCount) list.append(node("p", !showAll && !plan.changes.length ?
+			"Каталог совпадает с базой." : "Совпадений нет.", "empty"));
 		$("rows").classList.toggle("all", showAll);
 		$("rows").replaceChildren(list);
+		$("rows").scrollTop = 0;
+		updateToggle();
 	}
 
 	async function request(save) {
@@ -77,7 +123,7 @@
 			}
 			plan = await request(false);
 			const total = plan.index.reduce((n, job) => n + job.skills.length, 0);
-			$("summary").textContent = "Профессий · " + plan.index.length + "　 Умений PvE · " + total;
+			$("summary").textContent = "Профессий · " + plan.index.length + "　 Умений · " + total;
 			$("total").textContent = plan.changes.length;
 			$("history").hidden = !plan.connected;
 			$("diff").hidden = !plan.connected;

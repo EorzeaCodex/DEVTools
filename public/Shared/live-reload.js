@@ -17,23 +17,29 @@
 	});
 	observer.observe({type: "resource", buffered: true});
 
-	function reloadPage() {
-		if (window.dispatchEvent(new Event("devtools:before-reload", {cancelable: true}))) {
+	function reloadPage(reason, manual = false) {
+		// В окне поиска новые иконки становятся отслеживаемыми прямо во время ввода.
+		const popup = document.getElementById("searchPopup");
+		const search = document.getElementById("search");
+		const searching = (popup && popup.style.display !== "none") || (search?.classList.contains("search-input") && search.value);
+		if ((manual || !searching) && window.dispatchEvent(new Event("devtools:before-reload", {cancelable: true}))) {
 			location.reload();
 			return;
 		}
 		if (document.getElementById("reload-notice")) return;
 		const notice = document.createElement("button");
 		notice.id = "reload-notice";
+		notice.type = "button";
+		notice.title = reason;
 		notice.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:9999;max-width:90vw;background:#302c4b;border-color:#b6adff;color:white";
-		notice.textContent = "Файлы изменились · Обновить после сохранения";
-		notice.onclick = reloadPage;
+		notice.textContent = searching ? "Есть изменения · Обновить страницу" : "Файлы изменились · Обновить после сохранения";
+		notice.onclick = () => reloadPage(reason, true);
 		document.body.append(notice);
 	}
 
 	const replacements = new WeakMap();
 	async function update({reset, files}) {
-		if (reset) return reloadPage();
+		if (reset) return reloadPage("Сервер перезапущен или пропущены изменения");
 		const relevant = files.filter(file => resources.has(file));
 		// После собственного сохранения оставляем выбранный блок и историю отмены.
 		const current = window.isCurrentArticle || window.isCurrentSkillFile || window.isCurrentCombo;
@@ -41,7 +47,7 @@
 			const response = await fetch(relevant[0], {method: "HEAD"});
 			if (response.ok && current(relevant[0], response.headers.get("ETag"))) return;
 		}
-		if (relevant.some(file => !file.endsWith(".css"))) return reloadPage();
+		if (relevant.some(file => !file.endsWith(".css"))) return reloadPage(relevant.join("\n"));
 		for (const link of document.querySelectorAll('link[rel="stylesheet"]:not([data-live-pending])')) {
 			const url = new URL(link.href);
 			if (url.origin !== location.origin || !files.includes(decodeURIComponent(url.pathname))) continue;
@@ -74,17 +80,24 @@
 	}
 
 	function connect() {
-		if (document.hidden || stream) return;
-		stream = new EventSource("/__dev/changes?since=" + encodeURIComponent(cursor));
-		stream.onmessage = event => {
+		if (document.hidden || stream || document.getElementById("devtools-dock")?.hasAttribute("data-paused")) return;
+		const source = new EventSource("/__dev/changes?since=" + encodeURIComponent(cursor));
+		stream = source;
+		source.onmessage = event => {
+			if (source !== stream) return;
 			const changes = JSON.parse(event.data);
 			cursor = changes.cursor;
 			pending = pending.then(() => update(changes)).catch(error => {
 				console.warn("Live Reload:", error);
-				reloadPage();
+				reloadPage("Ошибка автообновления · " + error.message);
 			});
 		};
 	}
+
+	window.addEventListener("devtools:preview-reload", () => {
+		disconnect();
+		connect();
+	});
 
 	// Фоновые вкладки освобождают HTTP-соединения и догоняют изменения при возврате.
 	document.addEventListener("visibilitychange", () => document.hidden ? disconnect() : connect());

@@ -300,12 +300,14 @@ function createSkillEditor(prefix = "") {
 	}
 
 	function focusSkill(k) {
+		if (!path || !buttons.has(k)) return false;
 		onlyChanged = false;
 		$("query").value = "";
 		$("group").value = group(k);
 		select(k);
 		buttons.get(k).scrollIntoView({block: "nearest"});
 		$("fields").scrollIntoView({block: "center"});
+		return true;
 	}
 
 	function renameFromGuide(k, name) {

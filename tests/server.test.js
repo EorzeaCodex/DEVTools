@@ -20,7 +20,7 @@ test("Local DEVTools, site and isolated writes", async t => {
 	const combo = {title: "Test", description: "", sequenceLabel: "", effectLabel: "", combos: [{steps: [{skill: "PVE Skill 01"}]}]};
 	const file = init("DB/Combo/Test.json", JSON.stringify(combo));
 	init("Assets/js/config.js", "const CONFIG={SITE:{}};");
-	init("Page/PLD.html", "PLD");
+	const jobFile = init("Page/PLD.html", "<body>PLD</body>");
 	init("index.html", "home");
 	init("data/GlobalSearch.json", "[]");
 	const server = createServer({website, cdn: website, liveReload: false}, website);
@@ -45,7 +45,12 @@ test("Local DEVTools, site and isolated writes", async t => {
 		assert.equal((await get("/DEVTools/" + asset)).status, 200);
 	}
 	assert.equal(await (await get("/index")).text(), "home");
-	assert.equal(await (await get("/Page/PLD")).text(), "PLD");
+	assert.doesNotMatch(home, /Shared\/debug\.js/);
+	const job = await (await get("/Page/PLD?skill=abc")).text();
+	assert.match(job, /<script defer src="\/DEVTools\/Shared\/debug\.js" data-live="false"><\/script>/);
+	assert.equal((await get("/DEVTools/Shared/debug.css")).status, 200);
+	assert.equal((await get("/DEVTools/Shared/debug.js")).status, 200);
+	assert.equal(fs.readFileSync(jobFile, "utf8"), "<body>PLD</body>");
 	assert.match(await (await get("/Assets/js/config.js")).text(), /\/CDN/);
 	assert.equal(await (await get("/CDN/data/GlobalSearch.json")).text(), "[]");
 	for (const url of ["/DEVTools/", "/DEVTools/ComboEditor/", "/DEVTools/GSEditor/", "/DEVTools/SkillViewer/"]) {
@@ -138,6 +143,112 @@ test("Existing combo templates", () => {
 	}
 });
 
+test("Preview dock keeps local settings, inspects JSON and links to the selected skill", async () => {
+	const source = fs.readFileSync(path.join(projectRoot, "public/Shared/debug.js"), "utf8");
+	const storage = new Map(), pages = [];
+	const localStorage = {
+		getItem: key => storage.get(key) ?? null,
+		setItem(key, value) {
+			storage.set(key, value);
+			for (const page of pages) page.dispatchEvent(Object.assign(new Event("storage"), {key}));
+		},
+	};
+	function preview(rows) {
+		const window = new EventTarget(), document = new EventTarget(), elements = new Map();
+		let opened, file;
+		class Node {
+			constructor() { this.attrs = new Set(); }
+			setAttribute(name, value) { this[name] = value; }
+			hasAttribute(name) { return this.attrs.has(name); }
+			toggleAttribute(name, on) { if (on) this.attrs.add(name); else this.attrs.delete(name); }
+			querySelector(id) {
+				if (!elements.has(id)) elements.set(id, new Node());
+				return elements.get(id);
+			}
+		}
+		const modes = ["normal", "json", "edit"].map(mode => ({dataset: {mode}, setAttribute() {}}));
+		const node = new Node(), $ = name => node.querySelector(name);
+		node.attachShadow = () => ({getElementById: $, querySelectorAll: () => modes});
+		document.querySelectorAll = () => rows;
+		document.currentScript = {dataset: {live: "true"}};
+		document.body = {append() {}};
+		document.createElement = () => node;
+		window.open = url => opened = url;
+		const JOB = {code: "PLD", files: {skills: "/skills", roleActions: "/roles"}};
+		const fetch = async url => {
+			file = url;
+			return {ok: true, json: async () => ({"PVE Skill 01": {name: "Fast Blade"}})};
+		};
+		require("node:vm").runInNewContext(source, {window, document, localStorage, JOB, fetch, URLSearchParams, Event});
+		pages.push(window);
+		return {node, $, modes, async click(row) {
+			document.closest = selector => selector === "tr" ? row : null;
+			document.dispatchEvent(Object.assign(new Event("click"), {button: 0}));
+			await new Promise(resolve => setImmediate(resolve));
+			return {opened, file};
+		}};
+	}
+	const row = (name, value, title = "") => ({
+		title, attributes: [{name, value}], removeAttribute(name) { if (name === "title") this.title = ""; },
+	});
+	const skills = [row("db-skill", "PVE Skill 01"), row("db-skill-pvp", "PVP Skill LB 01"),
+		row("db-role-action", "Shared", "Original"), row("class", "other")];
+	const {node, $, modes, click} = preview(skills);
+	const titles = () => skills.map(item => item.title);
+	assert.deepEqual(titles(), ["", "", "Original", ""]);
+	$("keys").checked = true;
+	$("keys").onchange();
+	assert.deepEqual(titles(), ["PVE Skill 01", "PVP Skill LB 01", "Original", ""]);
+	const limited = row("db-skill-limited", "Action 01");
+	preview([limited]);
+	assert.equal(limited.title, "Action 01");
+	$("keys").checked = false;
+	$("keys").onchange();
+	assert.deepEqual(titles(), ["", "", "Original", ""]);
+	assert.equal(limited.title, "");
+	$("reload").checked = false;
+	$("reload").onchange();
+	assert.ok(node.hasAttribute("data-paused"));
+	modes[1].onclick();
+	assert.equal((await click(skills[0])).file, "/skills");
+	assert.match($("pre").textContent, /Fast Blade/);
+	assert.equal((await click(skills[2])).file, "/roles");
+	modes[2].onclick();
+	assert.equal((await click(skills[1])).opened, "/SkillEditor?job=PLD&skill=PVP+Skill+LB+01");
+});
+
+test("The preview switch disconnects live reload and resumes from its last cursor", async () => {
+	const window = new EventTarget(), document = new EventTarget(), streams = [];
+	let paused = true;
+	document.currentScript = {dataset: {page: "/Page/PLD.html", since: "a"}};
+	document.scripts = [];
+	document.getElementById = id => id === "devtools-dock" ? {hasAttribute: () => paused} : null;
+	document.querySelectorAll = () => [];
+	require("node:vm").runInNewContext(fs.readFileSync(path.join(projectRoot, "public/Shared/live-reload.js"), "utf8"), {
+		window, document, URL, Event, console,
+		EventSource: class {
+			constructor(url) { this.url = url; streams.push(this); }
+			close() { this.closed = true; }
+		},
+		PerformanceObserver: class { observe() {} },
+	});
+	function toggle() {
+		paused = !paused;
+		window.dispatchEvent(new Event("devtools:preview-reload"));
+	}
+	assert.equal(streams.length, 0);
+	toggle();
+	assert.equal(streams.length, 1);
+	streams[0].onmessage({data: JSON.stringify({cursor: "b", files: []})});
+	await new Promise(resolve => setImmediate(resolve));
+	toggle();
+	assert.ok(streams[0].closed);
+	document.dispatchEvent(new Event("visibilitychange"));
+	assert.equal(streams.length, 1);
+	toggle();
+	assert.equal(streams[1].url, "/__dev/changes?since=b");
+});
+
 test("Live reload watches site resources and keeps files on disk intact", async t => {
 	const website = fs.mkdtempSync(path.join(projectRoot, ".test-"));
 	t.after(() => fs.rmSync(website, {recursive: true, force: true}));
@@ -153,6 +264,7 @@ test("Live reload watches site resources and keeps files on disk intact", async 
 	const origin = "http://127.0.0.1:" + server.address().port;
 	const html = await (await fetch(origin + "/Page/PLD")).text();
 	assert.match(html, /live-reload\.js/);
+	assert.match(html, /Shared\/debug\.js/);
 	assert.match(html, /data-page="%2FPage%2FPLD.html"/);
 	assert.equal(fs.readFileSync(page, "utf8"), "<body>Paladin</body>");
 	const since = html.match(/data-since="([^"]+)"/)[1];
@@ -1157,7 +1269,7 @@ test("Only the newest live CSS update may replace a working stylesheet", async (
 	links.add(original);
 	let stream;
 	const document = {
-		currentScript: {dataset: {page: "/index.html", since: "start"}}, scripts: [], addEventListener() {},
+		currentScript: {dataset: {page: "/index.html", since: "start"}}, scripts: [], addEventListener() {}, getElementById: () => null,
 		querySelectorAll: selector => [...links].filter(item => !selector.includes(":not") || !("livePending" in item.dataset)),
 	};
 	require("node:vm").runInNewContext(fs.readFileSync(path.join(projectRoot, "public/Shared/live-reload.js"), "utf8"), {
@@ -1181,6 +1293,53 @@ test("Only the newest live CSS update may replace a working stylesheet", async (
 	assert.ok(!("livePending" in last.dataset));
 });
 
+test("Live reload keeps the skill search open on PLD, including after an SSE reset", async () => {
+	const popup = {style: {display: "flex"}};
+	const elements = new Map([["searchPopup", popup]]);
+	const location = {href: "http://127.0.0.1:5500/Page/PLD", origin: "http://127.0.0.1:5500",
+		reload() { reloads++; }};
+	let reloads = 0, stream, observer;
+	const document = {
+		currentScript: {dataset: {page: "%2FPage%2FPLD.html", since: "start"}},
+		scripts: [], addEventListener() {}, querySelectorAll: () => [],
+		getElementById: id => elements.get(id), createElement: () => ({style: {}}),
+		body: {append: el => elements.set(el.id, el)},
+	};
+	require("node:vm").runInNewContext(fs.readFileSync(path.join(projectRoot, "public/Shared/live-reload.js"), "utf8"), {
+		document, location, URL, Event, console, window: new EventTarget(),
+		EventSource: class { constructor() { stream = this; } },
+		PerformanceObserver: class { constructor(fn) { observer = fn; } observe() {} },
+	});
+	const icon = "/CDN/data/icons/fast-blade.png";
+	observer({getEntries: () => [{name: location.origin + icon}]});
+	async function change(files, reset = false) {
+		stream.onmessage({data: JSON.stringify({files, reset})});
+		await new Promise(resolve => setImmediate(resolve));
+	}
+	await change(["/Page/WAR.html"]);
+	assert.equal(elements.has("reload-notice"), false);
+	await change([icon]);
+	assert.equal(reloads, 0);
+	const notice = elements.get("reload-notice");
+	assert.ok(notice);
+	assert.ok(notice.title.includes(icon));
+	await change([], true);
+	assert.equal(reloads, 0);
+	assert.equal(elements.get("reload-notice"), notice);
+	notice.onclick();
+	assert.equal(reloads, 1);
+	popup.style.display = "none";
+	elements.delete("reload-notice");
+	await change(["/Page/PLD.html"]);
+	assert.equal(reloads, 2);
+	elements.set("search", {value: "Fast", classList: {contains: name => name === "search-input"}});
+	await change([], true);
+	assert.equal(reloads, 2);
+	elements.get("search").value = "";
+	await change([], true);
+	assert.equal(reloads, 3);
+});
+
 test("Global Search follows page order, ignores comments and rejects missing skills", t => {
 	const {buildIndex, compare} = require("../src/global-search");
 	const root = jobFixture(t);
@@ -1189,7 +1348,14 @@ test("Global Search follows page order, ignores comments and rejects missing ski
 	const index = buildIndex(root);
 	const paladin = rows => rows.find(job => job.page_job === "PLD").skills;
 	assert.equal(paladin(index)[0].skill, "Fast Blade");
-	assert.ok(index.every(job => job.skills.every(row => /^PVE Skill \d+$/.test(row["db-skill"]))));
+	const skills = code => index.find(job => job.page_job === code).skills;
+	assert.deepEqual(skills("PLD").filter(row => row.skill === "Fast Blade").map(row => row["db-skill"]),
+		["PVE Skill 01", "PVP Skill 01"]);
+	assert.ok(skills("PLD").some(row => row.level === "PvP · LB" && row.skill === "Phalanx"));
+	assert.ok(!skills("AST").some(row => row["db-skill"].startsWith("Arcana ")));
+	assert.equal(skills("BLU")[0].level, "№ 1");
+	assert.ok(skills("BST").some(row => row["db-skill"] === "TemperedRelease 01" && row.level === "Tempered Release"));
+	assert.ok(!index.some(job => job.page_job === "CRP"));
 	fs.writeFileSync(file, '<!-- <tr db-skill="PVE Skill 01"></tr> -->' +
 		page.replace(/db-skill="PVE Skill 0([12])"/g, (_, n) => 'db-skill="PVE Skill 0' + (3 - Number(n)) + '"'));
 	const reordered = buildIndex(root);
@@ -1197,6 +1363,8 @@ test("Global Search follows page order, ignores comments and rejects missing ski
 	assert.equal(compare(index, reordered).length, 2);
 	fs.writeFileSync(file, page.replace('db-skill="PVE Skill 01"', 'db-skill="PVE Skill 999"'));
 	assert.throws(() => buildIndex(root), /PVE Skill 999/);
+	fs.writeFileSync(file, page.replace('db-skill-pvp="PVP Skill 01"', 'db-skill-pvp="PVP Skill xx"'));
+	assert.throws(() => buildIndex(root), /PVP Skill xx/);
 });
 
 test("Global Search checks both versions, saves only local CDN and restores from isolated history", async t => {

@@ -77,6 +77,14 @@
 		const button = panel.contains(document.activeElement) ? $("role-save") : $("save");
 		if (!button.disabled) button.click();
 	});
-	const requested = new URLSearchParams(location.search).get("job");
-	changeJob(Object.hasOwn(JOBS, requested) || requested === "roles" ? requested : "PLD");
+	const params = new URLSearchParams(location.search);
+	const requested = params.get("job");
+	changeJob(Object.hasOwn(JOBS, requested) || requested === "roles" ? requested : "PLD").then(() => {
+		const key = params.get("skill");
+		if (!key || current !== requested) return;
+		if (!main.focusSkill(key) && !roles.focusSkill(key)) {
+			$("status").textContent = "Умение не найдено · " + key;
+			$("status").dataset.state = "error";
+		}
+	});
 })();

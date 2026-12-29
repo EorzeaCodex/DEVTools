@@ -16,30 +16,57 @@ function parse(text, file) {
 	catch { fail("Некорректный JSON в " + file); }
 }
 
+// Поле level остаётся подписью для каталога иконок и старой версии поиска.
+function searchLabel(code, key, item) {
+	if (code === "BLU") {
+		if (!/^\d+$/.test(item.number)) fail(code + " · Неверный номер " + key);
+		return "№ " + Number(item.number);
+	}
+	if (code === "BST") return key.startsWith("TemperedRelease ") ? "Tempered Release" : "Активное умение";
+	if (key.startsWith("PVP Skill ")) return key.startsWith("PVP Skill LB ") ? "PvP · LB" : "PvP";
+	return "Ур." + item.level;
+}
+
 function buildIndex(root) {
 	const {jobs, records} = catalog(root);
 	const index = [];
-	for (const {code, role, label, skills, pve} of jobs) {
-		if (!pve || !["Tank", "Healer", "MeleeDPS", "PhysicalDPS", "MagicalDPS"].includes(role)) continue;
+	for (const {code, role, label, skills, pve, pvp} of jobs) {
+		const sections = new Map();
+		if (code === "BLU" || code === "BST") {
+			sections.set("db-skill-limited", code === "BST" ? /^(Action|TemperedRelease) / : /^Action /);
+		} else if (["Tank", "Healer", "MeleeDPS", "PhysicalDPS", "MagicalDPS"].includes(role)) {
+			if (pve) sections.set("db-skill", /^PVE Skill /);
+			if (pvp) sections.set("db-skill-pvp", /^PVP Skill (LB )?/);
+		}
+		if (!sections.size) continue;
 		const db = parse(read(root, skills), skills);
 		const page = records.get(code).page.replace(/<!--[\s\S]*?-->/g, "");
-		const rows = page.matchAll(/<tr\b[^>]*?\sdb-skill\s*=\s*(["'])(PVE Skill [^"']*)\1/gi);
+		const rows = page.matchAll(/<tr\b[^>]*?\s(db-skill(?:-limited|-pvp)?)\s*=\s*(["'])([^"']+)\2/gi);
 		const seen = new Set(), entries = [];
-		for (const [, , key] of rows) {
+		for (const [, attr, , key] of rows) {
+			// Карты AST имеют атрибут db-skill-pvp, но находятся в PvE.
+			const section = sections.get(attr);
+			if (!section?.test(key)) continue;
+			if (!/^\d+$/.test(key.replace(section, ""))) fail(code + " · Неверный ключ " + key);
 			const item = db?.[key];
-			if (!/^PVE Skill \d+$/.test(key) || !item) fail(code + " · Не найдено умение " + key);
+			if (!item) fail(code + " · Не найдено умение " + key);
 			if (seen.has(key)) fail(code + " · Повторяется " + key);
 			seen.add(key);
-			for (const field of ["name", "level", "skill_icon"]) {
+			const fields = ["name", "skill_icon"];
+			if (key.startsWith("PVE Skill ")) fields.push("level");
+			if (code === "BLU") fields.push("number");
+			for (const field of fields) {
 				const error = check(field, item[field]);
 				if (error) fail([code, key, field, error].join(" · "));
 			}
-			entries.push({skill: item.name, level: "Ур." + item.level, icon: item.skill_icon, "db-skill": key});
+			entries.push({skill: item.name, level: searchLabel(code, key, item), icon: item.skill_icon, "db-skill": key});
 		}
-		if (!entries.length) fail(code + " · На странице не найдены строки PvE");
+		for (const [attr, pattern] of sections) {
+			if (!entries.some(entry => pattern.test(entry["db-skill"]))) fail(code + " · Не найдены строки " + attr);
+		}
 		index.push({page_job: code, job: label, skills: entries});
 	}
-	if (!index.length) fail("Нет активных PvE-умений для поиска");
+	if (!index.length) fail("Нет умений для поиска");
 	return index;
 }
 

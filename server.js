@@ -116,13 +116,14 @@ function pageRoute(url) {
 	return page[2] ? {redirect: page[1]} : {file: url + ".html"};
 }
 
-function localPage(html, file) {
+function localPage(html, file, live) {
 	if (file.startsWith("/DEVTools/")) {
 		// Редакторы используют относительные пути к своим стилям и скриптам.
 		const base = path.posix.dirname(file) + "/";
 		return html.replace("<head>", '<head>\n\t\t<base href="' + base + '">');
 	}
-	return html.replace(/(<a\b[^>]*?\shref=["'])\/(["'])/gi, "$1/index$2")
+	const dock = `<script defer src="/DEVTools/Shared/debug.js" data-live="${live}"></script>`;
+	return html.replace(/<\/body>/i, dock + "</body>").replace(/(<a\b[^>]*?\shref=["'])\/(["'])/gi, "$1/index$2")
 		.replace(/(<a\b[^>]*?\shref=["'])(\/?(?:(?:Page|GoldSaucer)\/)?[\w-]+)\.html(?=[?#"'])/gi, "$1$2");
 }
 
@@ -229,7 +230,7 @@ function createServer(options, backupBase = __dirname) {
 			}
 			res.setHeader("Content-Type", type);
 			if (url.endsWith(".html") && req.method === "GET") {
-				const html = localPage(await fs.promises.readFile(file, "utf8"), url);
+				const html = localPage(await fs.promises.readFile(file, "utf8"), url, Boolean(reload));
 				return res.end(reload ? reload.inject(html, url) : html);
 			}
 			if (url === "/DB/Menu/Menu.json" && req.method === "GET") {
