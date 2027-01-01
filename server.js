@@ -68,7 +68,9 @@ async function saveDatabase(req, file, backups, url, kind) {
 			const original = JSON.parse(source);
 			if (kind === "skills") {
 				SkillData.validate(data, original);
-				json = SkillData.serialize(data, text);
+				SkillData.checkNumbers(data);
+				const rows = Object.fromEntries(Object.keys(original).map(key => [key, data[key]]));
+				json = SkillData.serialize(rows, text);
 			} else {
 				validateCombo(data, original);
 				if (text.startsWith("\uFEFF")) json = "\uFEFF" + json;
@@ -108,10 +110,12 @@ for (const [route, file] of toolPages) {
 	}
 }
 
+const previewFile = /^\/Redesign\/(?:[\w-]+\.html|css\/[\w.-]+\.css|js\/[\w.-]+\.js|Screenshots\/[\w.-]+\.png)$/;
+
 function pageRoute(url) {
 	if (aliases.has(url)) return {redirect: aliases.get(url)};
 	if (toolPages.has(url)) return {file: toolPages.get(url)};
-	const page = url.match(/^(\/(?:(?:Page|GoldSaucer)\/)?[\w-]+)(\.html|\/)?$/);
+	const page = url.match(/^(\/(?:(?:Page|GoldSaucer|Redesign)\/)?[\w-]+)(\.html|\/)?$/);
 	if (!page) return {file: url};
 	return page[2] ? {redirect: page[1]} : {file: url + ".html"};
 }
@@ -124,7 +128,7 @@ function localPage(html, file, live) {
 	}
 	const dock = `<script defer src="/DEVTools/Shared/debug.js" data-live="${live}"></script>`;
 	return html.replace(/<\/body>/i, dock + "</body>").replace(/(<a\b[^>]*?\shref=["'])\/(["'])/gi, "$1/index$2")
-		.replace(/(<a\b[^>]*?\shref=["'])(\/?(?:(?:Page|GoldSaucer)\/)?[\w-]+)\.html(?=[?#"'])/gi, "$1$2");
+		.replace(/(<a\b[^>]*?\shref=["'])(\/?(?:(?:Page|GoldSaucer|Redesign)\/)?[\w-]+)\.html(?=[?#"'])/gi, "$1$2");
 }
 
 function findCdn(website, setting = "auto") {
@@ -193,6 +197,12 @@ function createServer(options, backupBase = __dirname) {
 			}
 			if (req.method === "GET" || req.method === "HEAD") {
 				const route = pageRoute(url);
+				// Старая ссылка на превью паладина до переименования в PLD.html.
+				if ((url === "/Redesign/PLDCards" || url === "/Redesign/PLDCards.html") &&
+					!fs.existsSync(path.join(website, "Redesign", "PLDCards.html")) &&
+					fs.existsSync(path.join(website, "Redesign", "PLD.html"))) {
+					route.redirect = "/Redesign/PLD";
+				}
 				if (route.redirect) {
 					const query = req.url.indexOf("?");
 					const location = route.redirect + (query < 0 ? "" : req.url.slice(query));
@@ -218,7 +228,7 @@ function createServer(options, backupBase = __dirname) {
 			} else if (parts[0] === "CDN" && cdn && parts[1] === "data") {
 				root = cdn;
 				parts.shift();
-			} else if (!/^\/(Assets\/(js|css|images)\/|DB\/|GoldSaucer\/[\w-]+\.html$|Page\/|[\w-]+\.html$|manifest\.json$)/.test(url)) {
+			} else if (!previewFile.test(url) && !/^\/(Assets\/(js|css|images)\/|DB\/|GoldSaucer\/[\w-]+\.html$|Page\/|[\w-]+\.html$|manifest\.json$)/.test(url)) {
 				fail(404, "Файл не найден");
 			}
 			const type = types[path.extname(url).toLowerCase()];
@@ -244,6 +254,10 @@ function createServer(options, backupBase = __dirname) {
 				}
 				if (url === "/DB/Menu/Menu.json") {
 					return res.end(data.toString("utf8").replace(/("link"\s*:\s*")\/"/g, '$1/index"'));
+				}
+				// Открываем редакторам функции отображения только в локальном ответе.
+				if (req.url === "/Assets/js/core.js?devtools") {
+					return res.end(data.toString("utf8") + "\nglobalThis.SiteCore = {loadJSON, groupSkills, card, renderCombos, skillIcon};\n");
 				}
 				if (cdn && url === "/Assets/js/config.js") {
 					return res.end(data.toString("utf8") + '\nCONFIG.SITE.PUBLIC_CDN = CONFIG.SITE.CDN;\nCONFIG.SITE.CDN = "/CDN";\n');

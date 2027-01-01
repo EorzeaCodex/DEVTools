@@ -76,7 +76,9 @@
 			$("pvp").checked = false;
 		}
 		const pve = $("pve").checked;
-		$("pve").disabled = $("pvp").disabled = !!current && (!current.hasPve || !current.hasPvp) || craft;
+		$("pve").disabled = true;
+		$("pve").title = "Ядру нужны активные умения PvE";
+		$("pvp").disabled = !!current && (!current.hasPve || !current.hasPvp) || craft;
 		$("hud").disabled = $("combo").disabled = !!special || craft || !pve;
 		if (craft || !pve) $("hud").checked = $("combo").checked = false;
 		$("pveCount").disabled = !pve || !!current;
@@ -99,6 +101,7 @@
 		setJob(job?.code || "");
 		$("job-file").textContent = job ? "/Page/" + job.code + ".html" : "Новая профессия";
 		autoName = !job;
+		$("role").querySelector('[value="LimitedJob"]').disabled = !job;
 		const data = job || {role: "Tank", pve: true, pvp: true, links: [""]};
 		for (const id of fields) $(id).value = data[id] || "";
 		for (const id of features) $(id).checked = !!data[id];

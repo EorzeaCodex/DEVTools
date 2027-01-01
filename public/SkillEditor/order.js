@@ -69,7 +69,7 @@ const SkillOrder = (() => {
 		return order.map(k => section(k) === section(key) ? group[i++] : k);
 	}
 
-	function arrange(data, order) {
+	function arrange(data, order, stable = false) {
 		const all = keys(data);
 		const known = new Set(all);
 		if (!Array.isArray(order) || order.some(k => !known.has(k)) || new Set(order).size !== order.length) {
@@ -78,10 +78,20 @@ const SkillOrder = (() => {
 		if (!order.length && all.length) throw Error("Оставьте хотя бы одно умение");
 		const remaining = new Set(order);
 		const slots = all.filter(k => remaining.has(k));
+		// В общей базе ролей закреплённые ключи нельзя сдвигать при удалении.
+		if (stable && slots.some((k, i) => k !== order[i])) throw Error("Порядок ролевых умений определяет ядро");
 		const numbering = new Map(), mapping = new Map(), changes = new Map();
 		for (const [i, key] of order.entries()) {
 			const group = section(key);
 			if (section(slots[i]) !== group) throw Error("Нельзя перемещать умения между разделами");
+			if (stable && !/ 1\d{6}$/.test(key)) {
+				mapping.set(key, key);
+				continue;
+			}
+			if (stable && !numbering.has(group)) {
+				const ids = all.filter(k => section(k) === group && !/ 1\d{6}$/.test(k)).map(k => Number(k.split(" ").at(-1)));
+				numbering.set(group, Math.max(0, ...ids));
+			}
 			if (group === key) {
 				mapping.set(key, key);
 				continue;

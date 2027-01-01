@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 
-const allowed = /^(?:Assets\/js\/Core\/CoreJob\.js|sitemap\.xml|(?:(?:Page|GoldSaucer)\/)?[\w-]+\.html|DB\/(?:[\w-]+\/){0,2}[\w-]+\.json)$/;
+const allowed = /^(?:Assets\/js\/core\.js|sitemap\.xml|(?:(?:Page|GoldSaucer)\/)?[\w-]+\.html|DB\/(?:[\w-]+\/){0,2}[\w-]+\.json)$/;
 const validId = /^\d{13}-[a-f0-9]{16}$/;
 const digest = data => crypto.createHash("sha256").update(data).digest("hex");
 
@@ -99,7 +99,7 @@ function createBackups(website, storage, searchOnly = false) {
 		let entry;
 		try { entry = JSON.parse(raw); } catch { fail(409, "Повреждена запись истории"); }
 		if (entry?.id !== id || entry.date !== Number(id.slice(0, 13)) || !Array.isArray(entry.files) || !entry.files.length ||
-			entry.files.some(file => typeof file?.name !== "string" || !permitted(file.name) ||
+			entry.files.some(file => typeof file?.name !== "string" || (!permitted(file.name) && (searchOnly || file.name !== "Assets/js/Core/CoreJob.js")) ||
 				typeof file.hash !== "string" || !/^[a-f0-9]{64}$/.test(file.hash) ||
 				!Number.isSafeInteger(file.size) || file.size < 0)) fail(409, "Повреждена запись истории");
 		return entry;
@@ -118,7 +118,7 @@ function createBackups(website, storage, searchOnly = false) {
 			}
 		}
 		const names = searchOnly ? ["data/GlobalSearch.json"] : listFiles(website);
-		if (!searchOnly && fs.existsSync(path.join(website, "Assets/js/Core/CoreJob.js"))) names.push("Assets/js/Core/CoreJob.js");
+		if (!searchOnly && fs.existsSync(path.join(website, "Assets/js/core.js"))) names.push("Assets/js/core.js");
 		return {names: names.sort(), entries, damaged};
 	}
 

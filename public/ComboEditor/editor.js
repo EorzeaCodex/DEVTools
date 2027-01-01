@@ -347,22 +347,12 @@ function preview() {
 		}
 	}
 	const target = $("preview");
-	target.className = JOBS[state.job].role === "Tank" ? "job_tank" : "job_dps";
-	target.replaceChildren(comboElement("h2", "job_title", data.title), comboElement("p", "job_combo_text", data.description));
-	if (data.forms) {
-		target.append(comboElement("h3", "job_hud_title", data.subtitle), renderForms(data, registry));
-	} else {
-		const diagram = node("div", null, "job_combo");
-		const title = node("div", null, "job_combo_title clearfix");
-		title.append(comboElement("h3", "job_combo_title_sequence", data.sequenceLabel),
-			comboElement("h3", "job_combo_title_effect", data.effectLabel));
-		const detail = node("div", null, "job_combo_detail");
-		for (const block of data.combos) detail.append(renderCombo(block, registry));
-		diagram.append(title, detail);
-		target.append(diagram);
-	}
-	if (data.note) target.append(comboElement("p", "job_notes", data.note));
-	target.querySelectorAll("a").forEach(link => link.removeAttribute("href"));
+	target.className = "combo-panel";
+	SiteCore.renderCombos(target, data, registry, (skill, css, label) => {
+		const link = node("a", null, css);
+		link.append(SiteCore.skillIcon(skill), label);
+		return link;
+	});
 }
 
 function serialize(data) {
@@ -389,25 +379,17 @@ function refresh() {
 async function loadJob(job) {
 	const {name, files} = getJob(job);
 	const file = name + ".json";
-	const [db, response, html] = await Promise.all([
-		loadJSON(files.skills),
+	const [db, response] = await Promise.all([
+		SiteCore.loadJSON(files.skills),
 		fetch(files.combo, {cache: "no-store"}),
-		fetch("/Page/" + job).then(response => {
-			if (!response.ok) throw new Error("HTTP " + response.status);
-			return response.text();
-		})
 	]);
 	if (!response.ok) throw new Error("HTTP " + response.status);
 	const original = await response.json();
 	const version = response.headers.get("ETag");
 	const registry = new Map();
-	const page = document.createElement("template");
-	page.innerHTML = html;
-	for (const row of page.content.querySelectorAll("tr[db-skill]")) {
-		const key = row.getAttribute("db-skill");
-		if (row.id && key.startsWith("PVE Skill ") && db[key]) registry.set(key, {skill: db[key], row});
-	}
-	if (!registry.size) throw new Error("Не найдены строки PvE.");
+	const groups = SiteCore.groupSkills(db, JOBS[job].role, job);
+	for (const skill of groups.pve[0].items) registry.set(skill.key, {skill});
+	if (!registry.size) throw new Error("Нет активных умений PvE.");
 	const templates = [];
 	for (const block of blocks(original)) {
 		if (original.forms || block.rows || !templates.some(t => sameShape(block, t))) templates.push(block);
@@ -425,6 +407,7 @@ async function switchJob(job) {
 	try {
 		if (!drafts.has(job)) drafts.set(job, await loadJob(job));
 		state = drafts.get(job);
+		previewPalette(job);
 		$("template").replaceChildren();
 		draw();
 		setJob(job);

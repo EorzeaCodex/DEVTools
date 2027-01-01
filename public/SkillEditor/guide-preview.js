@@ -1,5 +1,9 @@
 "use strict";
 
+function guideIcon(path) {
+	return /^https:\/\/lds-img\.finalfantasyxiv\.com\/[\w./-]+\.png(?:\?[^#]*)?$/i.test(path) ? path : getIconUrl(path);
+}
+
 function guideShape(item, {iconOnly = false} = {}) {
 	const code = GuideDiff.shapeCode(item);
 	const box = document.createElement("span");
@@ -50,72 +54,106 @@ function guideReviewButton(pair, onReview) {
 	return button;
 }
 
-// Общая шапка сохраняет выравнивание столбцов даже при разной длине описаний.
-function renderGuidePreview(body, snapshot, pair, local, row, headings, onReview) {
-	body.replaceChildren();
-	body.hidden = !snapshot;
-	if (!snapshot) return;
-	const label = body.insertRow().insertCell();
-	label.className = "se-label";
-	label.colSpan = row.cells.length;
-	const remote = pair?.b;
-	const date = new Date(snapshot.time).toLocaleString("ru-RU");
-	label.textContent = "FFXIV EU · " + date;
-	if (!remote) {
-		label.append(!pair ? " · Раздел не найден" : pair.kind === "review" ? " · Проверь пару в сверке" : " · Умение не найдено");
-		return;
+// Сохраняем разметку ядра и ссылки комбо, подсвечиваем только отличающиеся числа.
+function markCardNumbers(article, changes) {
+	let index = 0;
+	for (const paragraph of article.querySelectorAll(".description p")) {
+		const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
+		const nodes = [];
+		while (walker.nextNode()) nodes.push(walker.currentNode);
+		let offset = 0;
+		const ranges = [];
+		for (const match of paragraph.textContent.matchAll(GuideDiff.numberPattern)) {
+			if (changes.has(index++)) ranges.push([match.index, match.index + match[0].length]);
+		}
+		ranges.reverse();
+		for (const node of nodes) {
+			const end = offset + node.length;
+			for (const [a, b] of ranges) {
+				if (a >= end || b <= offset) continue;
+				const range = document.createRange();
+				range.setStart(node, Math.max(a - offset, 0));
+				range.setEnd(node, Math.min(b, end) - offset);
+				range.surroundContents(document.createElement("mark"));
+			}
+			offset = end;
+		}
 	}
-	label.append("  ·  № " + pair.to + (pair.kind === "review" ? " · Проверь пару" : ""));
-	if (pair.review && onReview) label.append(guideReviewButton(pair, onReview));
-	const changes = pair.fields;
-	const fields = {
-		skill: ["name"], jobclass: ["level", "owners"], distant_range: ["range", "radius", "radius_img"],
+}
+
+// Параметры без значения ядро пропускает, поэтому ищем их по подписи.
+function markCardFields(article, fields) {
+	const labels = {Применение: "cast", Перезарядка: "recast", Стоимость: "cost", Дальность: "range", Радиус: "radius"};
+	const targets = {name: ".identity h3", level: ".meta .level", classification: ".meta .type"};
+	for (const field of fields) {
+		if (targets[field]) article.querySelector(targets[field])?.classList.add("se-different");
+	}
+	for (const term of article.querySelectorAll(".summary dt")) {
+		const key = labels[term.textContent];
+		if (fields.includes(key) || (key === "radius" && fields.includes("radius_img"))) {
+			term.nextElementSibling.classList.add("se-different");
+		}
+	}
+}
+
+// Внешние данные передаём карточке как текст. Иконки FFXIV EU проверяем отдельно.
+function guideCard(remote, position) {
+	const {name, classification, cast, recast, range, radius, cost, level, owners, content} = remote;
+	const skill = {
+		name, classification, cast, recast, range, radius, cost, level, requires: owners,
+		ordinal: String(position).padStart(2, "0"), key: "FFXIV EU",
+		radius_img: GuideDiff.shapeCode(remote), content: (content || "").replace(/\r?\n/g, "<br>"),
 	};
-	const other = body.insertRow();
-	for (const [name, title] of Object.entries(headings)) {
-		const keys = fields[name] || [name];
-		let cell = row.querySelector("." + name);
-		if (!cell) {
-			if (!keys.some(k => remote[k] && remote[k] !== "-")) continue;
-			cell = row.insertCell(other.cells.length);
-			cell.className = name;
-			cell.textContent = "—";
-		}
-		const target = other.insertCell();
-		target.className = name;
-		if (name !== "skill" && name !== "content") target.dataset.label = name === "cost" ? title + " MP" : title;
-		if (name === "content" && changes.includes("numbers")) {
-			highlightGuideNumbers(cell, target, local.content, remote.content);
-			continue;
-		}
-		if (keys.some(k => changes.includes(k))) {
-			cell.classList.add("se-different");
-			target.classList.add("se-different");
-		}
-		// Внешние тексты выводим без HTML, включая переносы в английском эффекте.
-		if (name === "skill") {
-			const wrap = document.createElement("div");
-			wrap.className = "skill_wrapper";
-			const icon = new Image(42, 42);
-			icon.alt = "";
-			icon.src = getIconUrl(remote.skill_icon);
-			const strong = document.createElement("strong");
-			strong.textContent = remote.name;
-			wrap.append(icon, strong);
-			target.append(wrap);
-		} else if (name === "jobclass") {
-			target.textContent = [remote.owners, remote.level && "Lv. " + remote.level].filter(Boolean).join("\n") || "—";
-		} else if (name === "distant_range") {
-			const range = document.createElement("div"), radius = document.createElement("div");
-			range.className = "range";
-			radius.className = "radius";
-			const arrow = new Image();
-			arrow.alt = "";
-			arrow.src = "/Assets/images/main/Range.png";
-			range.append(arrow, remote.range || "—");
-			radius.append(guideShape(remote, {iconOnly: true}), remote.radius || "—");
-			target.append(range, radius);
-		} else target.textContent = remote[name] || "—";
+	const article = SiteCore.card(skill, {attribute: "data-source", items: []});
+	article.removeAttribute("id");
+	const url = guideIcon(remote.skill_icon);
+	if (url) {
+		const badge = article.querySelector(".identity .badge");
+		const icon = new Image();
+		icon.alt = "";
+		const initials = badge.textContent;
+		icon.onerror = () => { badge.textContent = initials; };
+		badge.replaceChildren(icon);
+		icon.src = url;
 	}
-	label.colSpan = other.cells.length;
+	if (classification) article.querySelector(".meta .type").textContent = classification;
+	if (level) article.querySelectorAll(".meta .level")[owners ? 1 : 0].textContent = "Lv. " + level;
+	if (!skill.radius_img && remote.shape) {
+		const term = [...article.querySelectorAll("dt")].find(dt => dt.textContent === "Радиус");
+		term?.nextElementSibling.prepend(guideShape(remote, {iconOnly: true}));
+	}
+	return article;
+}
+
+function renderGuidePreview(container, snapshot, pair, local, article, onReview) {
+	container.replaceChildren();
+	container.hidden = !snapshot;
+	if (!snapshot) return;
+	const bar = document.createElement("div");
+	bar.className = "se-heading";
+	const title = document.createElement("strong");
+	title.textContent = "FFXIV EU";
+	const date = document.createElement("span");
+	date.textContent = new Date(snapshot.time).toLocaleString("ru-RU");
+	bar.append(title, date);
+	container.append(bar);
+	if (!pair?.b || pair.kind === "review") {
+		const message = document.createElement("span");
+		message.textContent = !pair ? "Раздел не найден" : pair.kind === "review" ? "Проверь пару в сверке" : "Умение не найдено";
+		bar.append(message);
+		if (!pair?.b) return;
+	}
+	if (pair.review && onReview) bar.append(guideReviewButton(pair, onReview));
+	const other = guideCard(pair.b, pair.to);
+	const cards = document.createElement("div");
+	cards.className = "skills";
+	cards.dataset.view = "list";
+	cards.append(other);
+	container.append(cards);
+	for (const card of [article, other]) markCardFields(card, pair.fields);
+	if (pair.fields.includes("numbers")) {
+		const [left, right] = GuideDiff.changedNumbers(local.content, pair.b.content);
+		markCardNumbers(article, left);
+		markCardNumbers(other, right);
+	}
 }

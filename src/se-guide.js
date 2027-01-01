@@ -98,14 +98,7 @@ async function download(url) {
 	}
 }
 
-function localTables(html) {
-	const result = Object.create(null);
-	for (const [, key] of html.replace(/<!--[\s\S]*?-->/g, "").matchAll(/<tr\b[^>]*?\sdb-[\w-]+="([^"]+)"/g)) {
-		const group = key.startsWith("RT ") ? "Role Traits" : key.replace(/ \d+$/, "");
-		(result[group] ??= []).push(key);
-	}
-	return result;
-}
+const {localTables} = require("./site-data");
 
 async function reviewRequest(req) {
 	if (req.headers.origin !== "http://" + req.headers.host || req.headers["content-type"] !== "application/json") {
@@ -148,7 +141,8 @@ function guideHandler(root, storage, load = download) {
 	return async (req, res, url) => {
 		const [, code, action] = url.match(/^\/__dev\/skills\/guide\/([A-Z]{3})(?:\/(local|refresh|review))?$/) || [];
 		if (!code || req.headers["x-devtools"] !== "skills") fail("Недопустимый запрос", 403);
-		const job = catalog(root).jobs.find(entry => entry.code === code);
+		const state = catalog(root);
+		const job = state.jobs.find(entry => entry.code === code);
 		if (!job || !job.tabs || !/^[a-zA-Z]+$/.test(job.slug)) fail("Для этой профессии сверка пока недоступна.", 422);
 		const slug = job.slug.toLowerCase();
 		const address = "https://eu.finalfantasyxiv.com/jobguide/" + slug + "/";
@@ -168,7 +162,7 @@ function guideHandler(root, storage, load = download) {
 		}
 		const decision = action === "review" && req.method === "POST" ? await reviewRequest(req) : null;
 		if (!decision && (req.method !== "GET" || action === "review")) fail("Метод не поддерживается", 405);
-		const local = localTables(read(root, "Page/" + code + ".html"));
+		const local = localTables(root, state, job);
 		const before = readFile(baseline())?.toString();
 		const previous = before ? JSON.parse(before) : null;
 		const reviewFile = path.join(directory(directory(storage, "temp", true), "SkillReviews", true), code + ".json");

@@ -33,14 +33,13 @@ const SkillData = (() => {
 		if (!value.trim()) return field === "eorzeadb" && !value ? "" : "Заполните поле";
 		if (field === "name" && value.includes('"')) return "Используйте кавычки «ёлочки»";
 		if ((field === "content" ? value.replace(/<br\s*\/?>/gi, "") : value).includes("<")) return "Для переноса строки используйте Enter. Другие теги запрещены";
-		if (field === "eorzeadb" || field === "skill_icon") {
-			if (/["<>\\]/.test(value) || value !== value.trim()) return "Проверьте адрес";
-			if (field === "skill_icon" && /^(?:\/Assets\/images\/)?[\w ./'()-]+\.(png|webp|jpe?g)$/i.test(value)
-				&& !value.startsWith("//") && !value.includes("..")) return "";
-			try {
-				if (/^https:\/\//i.test(value) && new URL(value).hostname) return "";
-			} catch {}
-			return field === "skill_icon" ? "Укажите имя иконки, путь к файлу или HTTPS-ссылку" : "Укажите HTTPS-ссылку";
+		if (field === "skill_icon") {
+			if (/^[\w-]+\.png$/i.test(value)) return "";
+			if (/^\/Assets\/images\/[\w ./'()-]+\.(png|webp|jpe?g)$/i.test(value) && !value.includes("..")) return "";
+			return "Укажите имя PNG на CDN или путь /Assets/images/…";
+		}
+		if (field === "eorzeadb" && !/^https:\/\/(?:eu|na|jp|de|fr)\.finalfantasyxiv\.com\/lodestone\/[^\s"<>\\]+$/i.test(value)) {
+			return "Укажите ссылку на задание в Lodestone";
 		}
 		if (/^job_/.test(field) && !/^[a-z0-9_-]+$/i.test(value)) return "Проверьте код";
 		if (field === "radius_img" && !radii.includes(value)) return "Выберите форму";
@@ -78,6 +77,17 @@ const SkillData = (() => {
 		}
 	}
 
+	// В синей магии номер заклинания одновременно является якорем карточки.
+	function checkNumbers(data) {
+		const seen = new Set();
+		for (const [key, row] of Object.entries(data)) {
+			if (!/^Action \d+$/.test(key) || row?.number == null) continue;
+			const number = Number(row.number);
+			if (!Number.isSafeInteger(number) || number < 1 || seen.has(number)) throw Error("Проверьте номер заклинания " + key);
+			seen.add(number);
+		}
+	}
+
 	function serialize(data, source) {
 		const indent = source.match(/\n([ \t]+)"/)?.[1] || "\t";
 		const eol = source.includes("\r\n") ? "\r\n" : "\n";
@@ -85,7 +95,7 @@ const SkillData = (() => {
 		return bom + JSON.stringify(data, null, indent).replaceAll("\n", eol) + (source.endsWith("\n") ? eol : "");
 	}
 
-	return {labels, radii, supportsMP, setMP, isSkill, forJob, check, validate, serialize};
+	return {labels, radii, supportsMP, setMP, isSkill, forJob, check, validate, checkNumbers, serialize};
 })();
 
 if (typeof module !== "undefined") module.exports = SkillData;

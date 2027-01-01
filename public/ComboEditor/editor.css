@@ -24,11 +24,11 @@ input[type=checkbox] { accent-color: var(--accent); }
 .extra { padding: 4px 8px; }
 .extra .actions > label { flex: 1 1 160px; }
 .output { margin: 16px 0; }
-#scroll { overflow: auto; margin-top: 14px; border-radius: 8px; background: #e5e3d3; }
-#preview { width: 940px; margin: auto; padding: 12px 0; font: 12px "Noto Sans", sans-serif; color: #585858; color-scheme: light; }
+#scroll { overflow: auto; margin-top: 14px; }
+#preview { width: 940px; margin: auto; padding: 12px 0; }
 .drop { outline: 2px dashed var(--accent); outline-offset: -2px; }
 [draggable=true] { cursor: grab; }
-#preview .job_combo_skill_icon { pointer-events: none; }
+#preview .combo-step { pointer-events: none; }
 #json { margin-top: 14px; min-height: 410px; font: 13px/1.6 Consolas, monospace; }
 dialog { box-sizing: border-box; width: min(680px, 86vw); margin: auto; color: inherit; max-height: 85vh; }
 dialog::backdrop { background: #050912c9; }

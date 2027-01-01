@@ -17,6 +17,16 @@ function publicIconUrl(icon) {
 	return PUBLIC_CDN.replace(/\/+$/, "") + url.slice(CDN.length);
 }
 
+// JobSkills выбирает палитру по классу непосредственного потомка body.
+function previewPalette(code) {
+	const desk = document.querySelector("body > .desk");
+	const role = JOBS[code]?.role;
+	desk.classList.toggle("job_healer", role === "Healer");
+	desk.classList.toggle("job_bst_color", code === "BST");
+	desk.classList.toggle("job_dps", role?.endsWith("DPS") || code === "BLU");
+	desk.classList.toggle("job-trade", role === "Craft" || role === "Gathering");
+}
+
 function jobImage(code) {
 	const icon = new Image(30, 30);
 	icon.alt = "";

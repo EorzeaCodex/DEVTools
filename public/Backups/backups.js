@@ -78,8 +78,8 @@ function buildPages() {
 		}
 		add(name, labels[name] || name, files, job?.code);
 	}
-	const system = ["Assets/js/Core/CoreJob.js", "sitemap.xml"].filter(name => known.has(name));
-	if (system.length) add("jobs", "Реестр профессий и карта сайта", system);
+	const system = ["Assets/js/core.js", "sitemap.xml"].filter(name => known.has(name));
+	if (system.length) add("jobs", "Ядро сайта и карта сайта", system);
 	if (searchMode) add("search", "Глобальный поиск · CDN", [...unassigned]);
 	else if (unassigned.size) add("shared", "Общие данные и меню", [...unassigned]);
 	const initial = pages.has("index.html") ? "index.html" : pages.keys().next().value;

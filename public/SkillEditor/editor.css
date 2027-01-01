@@ -1,7 +1,7 @@
 .skill-source, .skill-key { font: 12px/1.6 Consolas, monospace; color: var(--muted); overflow-wrap: anywhere; }
-.skill-status[data-state=ok] { color: #87e2bc; }
-.skill-status[data-state=dirty], .skill-shared { color: #ffd594; }
-.skill-status[data-state=error] { color: #ffaaa6; }
+.editor-status[data-state=ok] { color: #87e2bc; }
+.editor-status[data-state=dirty], .skill-shared { color: #ffd594; }
+.editor-status[data-state=error] { color: #ffaaa6; }
 .layout { display: grid; grid-template-columns: var(--sidebar) minmax(0, 1fr); gap: 18px; align-items: start; }
 .layout .record { margin-top: 0; }
 .library { display: grid; gap: 10px; }
@@ -57,21 +57,6 @@ dialog::backdrop { background: #070811bb; }
 .skill-changes ins { color: #95e9bf; }
 .skill-review .actions { justify-content: end; }
 
-/* Та же разметка CoreDB, с изолированными стилями таблицы. */
-.preview { padding: 9px; background: #e6e3d3; color: #54525c; margin-bottom: 18px; border-radius: 12px; }
-.scroll { overflow: auto; color-scheme: light; }
-.preview table { width: 100%; min-width: 885px; font: 12px/1.4 "Segoe UI", sans-serif; border-spacing: 2px; }
-.preview th { padding: 6px; background: #555f9d; border-radius: 4px; color: white; font-weight: 600; }
-.preview td { padding: 6px; text-align: center; }
-.preview .skill, .preview .content { text-align: left; }
-.preview .content { width: 29%; min-width: 205px; overflow-wrap: anywhere; }
-.preview .skill { width: 19%; min-width: 150px; overflow-wrap: anywhere; }
-.preview .skill_wrapper, .preview .jobclass_wrapper, .preview .range, .preview .radius { display: flex; align-items: center; gap: 5px; }
-.preview .jobclass_wrapper, .preview .range, .preview .radius { justify-content: center; white-space: nowrap; }
-.preview img { display: block; max-width: 100%; }
-.preview .skill img { width: 42px; max-width: none; border-radius: 5px; box-shadow: 0 1px 3px #0008; }
-.preview .jobclass img { width: 30px; max-width: none; }
-.preview a, .preview .blu_number { color: #a64e05; font-size: 11px; font-weight: 600; text-decoration: none; }
 @media (max-width: 1190px) {
 	.skill-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -79,14 +64,6 @@ dialog::backdrop { background: #070811bb; }
 	.layout { grid-template-columns: minmax(0, 1fr); }
 	.skill-list { max-height: 194px; }
 	.skill-fields { gap: 12px 8px; }
-	.preview table { min-width: 0; }
-	.preview thead { display: none; }
-	.preview tr { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
-	.preview td { text-align: left; overflow-wrap: anywhere; }
-	.preview td[data-label]::before { content: attr(data-label); display: block; font-weight: 600; color: #555f9d; }
-	.preview .skill, .preview .content { width: auto; min-width: 0; grid-column: 1/-1; }
-	.preview .range, .preview .radius, .preview .jobclass_wrapper { justify-content: start; }
-	.preview .content { border-top: 1px solid #c6c1af; }
 }
 
 #ordering { margin-top: 14px; gap: 7px; }
@@ -130,3 +107,7 @@ dialog::backdrop { background: #070811bb; }
 	#role-list { max-height: 215px; }
 	#role-save { width: 100%; }
 }
+
+.skill-panel { margin-bottom: 14px; }
+.skill-panel dl { margin: 0; }
+.skill-panel dd { margin: 0; }

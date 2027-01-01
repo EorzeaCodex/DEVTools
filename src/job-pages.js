@@ -7,90 +7,80 @@ const roles = {
 const peaceful = role => ["Craft", "Gathering"].includes(role);
 const escape = s => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 const decode = s => s.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&quot;", '"').replaceAll("&amp;", "&");
-const desc = /(<div class="job_header_text">\s*<p>)([\s\S]*?)(<\/p>)/;
-const quests = /<div class="job_header_quest">([\s\S]*?)<\/div>/;
+const desc = /(<div class="job-story"[^>]*>)([\s\S]*?)(<\/div>)/;
+const quests = /(<div class="job-quests">)([\s\S]*?)(<\/div>)/;
 const count = i => String(i).padStart(2, "0");
-const feature = kind => '<div class="job_content_wrapper" id="anchor_' + (kind === "combo" ? "pve_combo" : "hud") + '" data-' + kind + '></div>';
+const features = {combo: ["anchor_pve_combo", "Комбо", "combo"], hud: ["anchor_hud", "Шкала профессии", "gauge"]};
 
 function details(page) {
 	const text = page.match(desc)?.[2];
-	const links = [...(page.match(quests)?.[1] || "").matchAll(/href="([^"]*)"/g)];
-	const hasPve = /<li class="job_tab--pve[^"]*" data-(?:disabled-)?tab="pve"/.test(page);
-	const hasPvp = /<li class="job_tab--pvp[^"]*" data-(?:disabled-)?tab="pvp"/.test(page);
-	const tabs = hasPve || hasPvp;
+	if (text == null || !page.includes("data-skill-cards")) throw Error("Неизвестный шаблон профессии");
+	const links = [...(page.match(quests)?.[2] || "").matchAll(/href="([^"]*)"/g)];
+	const modes = new Map([...page.matchAll(/<button\b[^>]*data-mode="(pve|pvp)"[^>]*>/g)]
+		.map(([tag, mode]) => [mode, !tag.includes(" hidden")]));
 	return {
-		description: decode((text || "").trim().replace(/\s+/g, " ").replace(/ *<br\s*\/?> */g, "\n")),
-		links: links.length ? links.map(match => decode(match[1])) : [""], tabs, hasPve, hasPvp,
-		pve: (!tabs || hasPve) && !page.includes('data-disabled-tab="pve"'), pvp: hasPvp && !page.includes('data-disabled-tab="pvp"'),
+		description: [...text.matchAll(/<p>([\s\S]*?)<\/p>/g)].map(m => decode(m[1])).join("\n"),
+		links: links.length ? links.map(match => decode(match[1])) : [""],
+		tabs: modes.size > 0, hasPve: modes.has("pve"), hasPvp: modes.has("pvp"),
+		pve: !modes.size || !!modes.get("pve"), pvp: !!modes.get("pvp"),
 	};
+}
+
+function story(value) {
+	return value.split(/\r?\n/).map(line => "<p>" + escape(line) + "</p>").join("\n\t\t\t\t\t\t\t");
+}
+
+function quest(url) {
+	return url ? '<a class="eorzeadb_link" href="' + escape(url) + '" target="_blank" rel="noopener">' +
+		'<img src="/Assets/images/main/quest.png" width="26" height="26" alt="" /><span>Стартовое задание профессии</span></a>' : "";
 }
 
 function editPage(page, old, job) {
 	if (old.label !== job.label) {
-		page = page.replace(/<head>[\s\S]*?<\/head>/, head => head.replace(/<title>[^<]+|<meta property="og:(?:title|description)"[^>]*>/g,
-			tag => tag.replaceAll(old.label, job.label)));
-		page = page.replace(/(<h1 class="job_header_nome">\s*)<strong>[^<]*<\/strong>/, "$1<strong>" + job.label + "</strong>");
+		page = page.replace(/<title>[^<]+|<meta property="og:(?:title|description)"[^>]*>|<h1 class="job-heading[^"]*">[\s\S]*?<\/h1>/g,
+			tag => tag.replaceAll(old.label, job.label));
 	}
 	if (old.description !== job.description) {
-		if (!desc.test(page)) throw Error("Не найдено описание профессии");
-		page = page.replace(desc, (_, start, text, end) => start + escape(job.description).replaceAll("\n", "<br />") + end);
+		page = page.replace(desc, (_, start, text, end) => start + "\n\t\t\t\t\t\t\t" + story(job.description) + "\n\t\t\t\t\t\t" + end);
 	}
 	if (old.links.join("\n") !== job.links.join("\n")) {
+		if (!quests.test(page)) throw Error("Не найден блок заданий");
 		let i = 0;
-		page = page.replace(quests, html => {
-			if (!old.links[0]) return '<div class="job_header_quest"><a class="job_db eorzeadb_link" href="' + escape(job.links[0]) + '"><span>Стартовое задание профессии</span></a></div>';
-			return html.replace(/href="[^"]*"/g, () => 'href="' + escape(job.links[i++]) + '"');
-		});
+		page = page.replace(quests, (_, start, body, end) => start + (old.links[0]
+			? body.replace(/href="[^"]*"/g, () => 'href="' + escape(job.links[i++]) + '"')
+			: quest(job.links[0])) + end);
 	}
-	if (old.tabs && (old.pve !== job.pve || old.pvp !== job.pvp)) {
-		const active = job.pve ? "pve" : "pvp";
-		page = page.replace(/<(li|div) class="(job_tab--|job_skill_db-)(pve|pvp)[^"]*" data-(?:disabled-)?tab="\3"[^>]*>/g,
-			(_, tag, base, mode) => {
-				const type = tag === "li" ? "trigger" : "content";
-				const attrs = job[mode] ? ' data-tab="' + mode + '"' : ' data-disabled-tab="' + mode + '" hidden style="display:none"';
-				return "<" + tag + ' class="' + base + mode + (job[mode] ? " js-tab-" + type : "") + (mode === active ? " active" : "") + '"' + attrs + ">";
-			});
+	if (old.pvp !== job.pvp) {
+		page = page.replace(/<button\b[^>]*data-mode="pvp"[^>]*>/, tag =>
+			tag.replace(/ hidden disabled(?: style="display:none")?/, "").replace(/>$/, job.pvp ? ">" : ' hidden disabled style="display:none">'));
 	}
-	for (const kind of ["combo", "hud"]) {
+	for (const [kind, [id, label, css]] of Object.entries(features)) {
 		if (old[kind] === job[kind]) continue;
-		const node = feature(kind);
-		if (!job[kind]) {
-			if (!page.includes(node)) throw Error("Не найден контейнер " + kind);
-			page = page.replace(node, "");
+		const node = '<section class="wrap ' + css + '-panel" id="' + id + '"></section>';
+		const link = '<a href="#' + id + '">' + (kind === "combo" && job.code === "MNK" ? "Формы" : label) + '</a>';
+		if (job[kind]) {
+			if (!page.includes('class="pve-guide"')) throw Error("Нет раздела PvE");
+			page = page.replace(/(<div class="pve-guide">)([\s\S]*?)(<\/div>)/, (_, a, content, b) =>
+				a + (kind === "combo" ? "\n\t\t\t\t" + node + content : content.trimEnd() + "\n\t\t\t\t" + node + "\n\t\t\t") + b);
+			const before = kind === "combo" && page.includes('<a href="#anchor_hud">') ? '<a href="#anchor_hud">' : '<button type="button" id="floatingSearchBtn"';
+			if (!page.includes(before)) throw Error("Не найдено меню профессии");
+			page = page.replace(before, link + "\n\t\t\t\t\t" + before);
 		} else {
-			const end = /(\s*<\/div>\s*<!-- (?:PVP|END JOB MODES) -->)/;
-			if (!end.test(page)) throw Error("Не найден конец раздела PvE");
-			page = page.replace(end, "\n\t\t\t\t\t" + node + "$1");
-			const script = "Core" + (kind === "combo" ? "Combo" : "HUD") + ".js";
-			if (!page.includes(script)) page = page.replace("</body>", '<script defer src="/Assets/js/Core/' + script + '"></script>\n\t</body>');
+			if (!page.includes(node) || !page.includes(link)) throw Error("Не найден раздел " + kind);
+			page = page.replace(node, "").replace(link, "");
 		}
 	}
 	return page;
 }
 
-function section(title, anchor, headers, rows) {
-	const head = headers.map(s => "<th><p><span>" + s + "</span></p></th>").join("");
-	return '<div class="job_content_wrapper">\n\t\t\t\t\t<h3 class="job_sub_title" id="' + anchor + '">' + title + '</h3>\n' +
-		'\t\t\t\t\t<table class="job_table"><thead><tr class="job_thead">' + head + '</tr></thead>\n' +
-		'\t\t\t\t\t\t<tbody class="job_tbody">\n' + rows.join("\n") + '\n\t\t\t\t\t\t</tbody>\n\t\t\t\t\t</table>\n\t\t\t\t</div>';
-}
-
 function newPage(base, job, icon) {
 	const {code, role, label} = job;
 	const craft = peaceful(role);
-	const css = {Tank: "tank", Healer: "healer", Craft: "craft", Gathering: "gathering"}[role] || "dps";
+	const css = {Tank: "tank", Healer: "healer", Craft: "craft job-trade", Gathering: "gathering job-trade"}[role] || "dps";
 	const mp = ["Tank", "Healer", "MagicalDPS"].includes(role);
 	const skills = {};
 	function actions(pvp, n) {
 		const prefix = craft ? "Action" : pvp ? "PVP Skill" : "PVE Skill";
-		const attr = craft ? (role === "Craft" ? "db-skill-craft" : "db-skill-gathering") : pvp ? "db-skill-pvp" : "db-skill";
-		const headers = ["Название умения"];
-		if (!pvp) headers.push("Уровень получения");
-		if (!craft) headers.push("Тип", "Применение", "Восстановление");
-		if (craft || (!pvp && mp)) headers.push("Стоимость " + (craft ? role === "Craft" ? "CP" : "GP" : "MP"));
-		if (!craft) headers.push("Дальность / радиус");
-		headers.push("Эффект");
-		const rows = [];
 		for (let i = 1; i <= n; i++) {
 			const key = prefix + " " + count(i);
 			const skill = {name: "Умение " + count(i), skill_icon: icon};
@@ -104,34 +94,27 @@ function newPage(base, job, icon) {
 			if (!craft) Object.assign(skill, {range: "0y", radius_img: "R1", radius: "0y"});
 			skill.content = "Описание умения";
 			skills[key] = skill;
-			rows.push('\t\t\t\t\t\t\t<tr id="' + (pvp ? "pvp" : "pve") + '_action_' + count(i) + '" ' + attr + '="' + key + '"></tr>');
 		}
-		return section("Активные умения", pvp ? "anchor_pvp_onlyaction" : "anchor_onlyaction", headers, rows);
 	}
-	const tabs = [], content = [];
-	for (const mode of ["pve", "pvp"]) {
-		if (!job[mode]) continue;
-		const active = tabs.length ? "" : " active";
-		tabs.push('<li class="job_tab--' + mode + ' js-tab-trigger' + active + '" data-tab="' + mode + '"><img src="/Assets/images/main/' + mode.toUpperCase() + 'Action.png" /></li>');
-		const items = [actions(mode === "pvp", job[mode + "Count"])];
-		if (mode === "pve") for (const kind of ["combo", "hud"]) if (job[kind]) items.push(feature(kind));
-		content.push('<!-- ' + mode.toUpperCase() + ' -->\n\t\t\t\t<div class="job_skill_db-' + mode + ' js-tab-content' + active + '" data-tab="' + mode + '">\n\t\t\t\t\t' + items.join("\n\t\t\t\t\t") + '\n\t\t\t\t</div>');
+	actions(false, job.pveCount);
+	if (job.pvp) actions(true, job.pvpCount);
+	// Берём актуальную оболочку, включая версии скриптов и кнопки навигации.
+	const original = {...details(base), label: "Paladin", combo: base.includes('id="anchor_pve_combo"'), hud: base.includes('id="anchor_hud"')};
+	let page = editPage(base, original, {...job, links: original.links, description: original.description})
+		.replaceAll("PLD", code).replace('job_tank"', 'job_' + css + '"')
+		.replace("/Assets/images/DoWDoM/Job/" + code + ".png", icon)
+		.replace(/<img [^>]*JobHaider[^>]+>/, () => "<strong>" + label + "</strong>")
+		.replace(desc, (_, a, body, b) => a + story(job.description) + b)
+		.replace(quests, (_, a, body, b) => a + quest(job.links[0]) + b);
+	const badge = {PhysicalDPS: "PhysicalRangedDPS", MagicalDPS: "MagicalRangedDPS", Gathering: "Gatherer"}[role] || role;
+	const title = {Craft: "Disciples of the Hand", Gathering: "Disciples of the Land"}[role] || roles[role];
+	page = page.replace("/main/Tank.png", "/main/" + badge + ".png").replace("/>Tank</span>", "/>" + title + "</span>");
+	if (craft) {
+		page = page.replace("MenuDoWDoM", "MenuDoHDoL").replace('href="/JobGuide"', 'href="/CraftingGatheringGuide"')
+			.replace(/(<div class="modes"[^>]*>)[\s\S]*?<\/div>/, '$1<button type="button" aria-pressed="true" data-mode="skill">Умения</button></div>')
+			.replace(/<p class="section-update" db-value="PVE Update"><\/p>[\s\S]*?db-value="PVP Update" hidden><\/p>/,
+				'<p class="section-update" db-value="' + role + ' Update"></p>');
 	}
-	const head = base.slice(0, base.indexOf('<div class="jobguide job_tank">')).replaceAll("Paladin", label).replaceAll("PLD", code).replace("/Assets/images/DoWDoM/Job/" + code + ".png", icon);
-	const footer = base.slice(base.indexOf('<div class="footer_info">'));
-	if (!head.includes('body id="' + code + '"') || !footer.includes("CoreDB.js")) throw Error("Изменился шаблон страницы PLD");
-	const quest = job.links[0] ? '<a class="job_db eorzeadb_link" href="' + escape(job.links[0]) + '"><span>Стартовое задание профессии</span></a>' : "";
-	const page = head + '<div class="jobguide job_' + css + '">\n' +
-		'\t\t\t<div class="jobguide_menu_wrapper" data-menu-type="' + (craft ? "MenuDoHDoL" : "MenuDoWDoM") + '"></div>\n' +
-		'\t\t\t<header class="job_header job_' + code.toLowerCase() + '">\n' +
-		'\t\t\t\t<div class="job_menu"><div class="nav_floating_icon fixed"></div><div class="nav_floating_list fixed"><div class="nav_floating_list_wrapper"></div></div></div>\n' +
-		'\t\t\t\t<div class="job_header_inner">\n' +
-		'\t\t\t\t\t<a class="job_header_guide_top" href="/' + (craft ? "CraftingGatheringGuide" : "JobGuide") + '"><span>На главную</span></a>\n' +
-		'\t\t\t\t\t<h1 class="job_header_nome"><strong>' + label + '</strong><span class="job_header_role">' + roles[role] + '</span></h1>\n' +
-		'\t\t\t\t\t<div class="job_header_text"><p>' + escape(job.description).replaceAll("\n", "<br />") + '</p></div>\n' +
-		'\t\t\t\t\t<div class="job_header_quest">' + quest + '</div>\n\t\t\t\t</div>\n\t\t\t</header>\n' +
-		'\t\t\t<div class="job_skill_list">\n\t\t\t\t<ul class="job_tab clearfix">' + tabs.join("") + '</ul>\n\t\t\t\t' +
-		content.join("\n\t\t\t\t") + '\n\t\t\t\t<!-- END JOB MODES -->\n\t\t\t</div>\n\t\t</div>\n\t\t' + footer;
 	return {page, skills};
 }
 

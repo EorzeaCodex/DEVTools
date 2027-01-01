@@ -1,20 +1,19 @@
 <!doctype html>
-<html lang="ru">
+<html data-theme="dark" lang="ru">
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<meta name="robots" content="noindex">
 	<link rel="icon" href="/Assets/images/icon/icon-32x32.png">
 	<title>Редактор умений · DEVTools</title>
+	<link rel="stylesheet" href="/Assets/css/JobSkills.min.css">
 	<link rel="stylesheet" href="../Shared/style.css">
 	<link rel="stylesheet" href="../Shared/professions.css">
 	<link rel="stylesheet" href="../Shared/job-picker.css">
 	<link rel="stylesheet" href="editor.css">
 	<link rel="stylesheet" href="guide.css">
 	<script defer src="../Shared/navigation.js"></script>
-	<script defer src="/Assets/js/config.js"></script>
-	<script defer src="/Assets/js/Core/CoreJob.js"></script>
-	<script defer src="/Assets/js/Core/CoreDB.js"></script>
+	<script type="module" src="/Assets/js/core.js?devtools"></script>
 	<script defer src="model.js"></script>
 	<script defer src="order.js"></script>
 	<script defer src="editor.js"></script>
@@ -45,17 +44,12 @@
 				<button type="button" id="job">Выбрать профессию</button>
 				<a id="role-jump" href="#role-panel" hidden>Ролевые умения ↓</a>
 			</div>
-			<p id="status" role="status" class="skill-status hint">Загружаю умения…</p>
+			<p id="status" role="status" class="editor-status hint">Загружаю умения…</p>
 		</div>
 		<div id="workspace" hidden>
-			<section class="preview" aria-label="Предпросмотр на сайте">
-				<div tabindex="0" class="scroll">
-					<table>
-						<thead id="columns"></thead>
-						<tbody id="preview" aria-label="Наша DB"></tbody>
-						<tbody id="se-preview" class="se-preview" aria-label="FFXIV EU" hidden></tbody>
-					</table>
-				</div>
+			<section class="skill-panel" aria-label="Предпросмотр умений">
+				<div class="skills" data-view="list" id="card" aria-label="Наша DB"></div>
+				<div class="se-preview" id="se-preview" aria-label="FFXIV EU" hidden></div>
 				<div class="se-load" id="se-load" hidden>
 					<button type="button" id="se-show">Загрузить с FFXIV EU</button>
 					<span id="se-status" role="status"></span>
@@ -108,7 +102,7 @@
 				</div>
 				<button class="primary" id="role-save" disabled>Сохранить ролевые умения</button>
 			</div>
-			<p id="role-status" role="status" class="skill-status hint"></p>
+			<p id="role-status" role="status" class="editor-status hint"></p>
 		</section>
 	</main>
 	<dialog id="guide-dialog" aria-labelledby="guide-title">

@@ -35,7 +35,7 @@ function createGuideComparison(main, roles) {
 		const icon = new Image(32, 32);
 		icon.alt = "";
 		icon.loading = "lazy";
-		icon.src = getIconUrl(item.skill_icon);
+		icon.src = guideIcon(item.skill_icon);
 		box.append(el("b", String(position).padStart(2, "0")), icon, el("span", item.name));
 		box.title = item.label || item.name;
 		return box;
@@ -166,8 +166,7 @@ function createGuideComparison(main, roles) {
 			head.append(el("h3", (groups[group] || group) + " · " + count + " / " + target));
 			const moved = rows.some(r => r.kind === "move");
 			const complete = rows.every(r => r.a && r.b);
-			const canReorder = writable || (!history && !warning && GuideDiff.shared(group) && !rows.some(r => r.kind === "review"));
-			if (canReorder && moved && complete) head.append(button("Применить порядок FFXIV EU", () => {
+			if (writable && moved && complete) head.append(button("Применить порядок FFXIV EU", () => {
 				if (!confirm("Переставить все строки раздела «" + (groups[group] || group) + "» в порядке, указанном на FFXIV EU? Перевод сохранится.")) return;
 				editor.syncOrder(group, rows.map(r => r.a.key));
 				render();
@@ -175,7 +174,7 @@ function createGuideComparison(main, roles) {
 			}));
 			area.append(head);
 			const note = warning || (!history && rows.some(r => r.kind === "review") ? "Есть спорные пары. Проверь названия, уровни и эффекты в редакторе. Синхронизация этого раздела приостановлена."
-				: !history && GuideDiff.shared(group) ? "Порядок меняется только на странице " + code + ". Сохрани его в нижнем блоке ролевых умений. Добавление и удаление доступны в общей базе."
+				: !history && GuideDiff.shared(group) ? "Порядок общих умений определяет ядро сайта. Параметры можно изменить в редакторе ролевых умений."
 				: writable && !complete ? "Сначала проверь лишние и недостающие записи. Когда состав совпадёт, можно применить порядок FFXIV EU." : "");
 			if (note) area.append(el("p", note, "guide-warning"));
 			const cols = el("div", null, "guide-grid guide-cols");

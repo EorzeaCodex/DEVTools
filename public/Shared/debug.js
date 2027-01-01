@@ -51,6 +51,7 @@
 		host.toggleAttribute("data-open", open);
 	}
 
+	const selector = "[data-skill-cards] article";
 	function skillAttribute(row) {
 		return Array.from(row.attributes).find(a => a.name.startsWith("db-"));
 	}
@@ -63,7 +64,7 @@
 			titles.clear();
 			return;
 		}
-		for (const row of document.querySelectorAll("tr")) {
+		for (const row of document.querySelectorAll(selector)) {
 			if (row.title) continue;
 			const attr = skillAttribute(row);
 			if (attr) {
@@ -143,7 +144,7 @@
 		expand(false);
 		if (!job || mode === "normal" || event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
 		if (event.target.closest("a, button, input, select, textarea")) return;
-		const row = event.target.closest("tr");
+		const row = event.target.closest(selector);
 		if (!row) return;
 		const attr = skillAttribute(row);
 		if (!attr) return;
@@ -156,6 +157,13 @@
 		}
 	});
 
+	const cards = job && document.querySelector("[data-skill-cards]");
+	if (cards) {
+		// Ядро создаёт карточки при первом открытии режима.
+		new MutationObserver(() => {
+			if (settings.keys) showKeys(true);
+		}).observe(cards, {childList: true, subtree: true});
+	}
 	document.body.append(host);
 	apply(read());
 })();

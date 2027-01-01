@@ -5,7 +5,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const {replaceFile} = require("./backups");
 const {roles, peaceful, details, editPage, newPage} = require("./job-pages");
-const registry = "Assets/js/Core/CoreJob.js";
+const registry = "Assets/js/core.js";
 const navigation = "DB/Menu/Menu.json";
 const digest = value => crypto.createHash("sha256").update(value).digest("hex");
 const json = value => JSON.stringify(value, null, "\t") + "\n";
@@ -40,10 +40,12 @@ function catalog(root) {
 	const parsed = JSON.parse(menu.replace(/^\uFEFF/, ""));
 	const groups = [...parsed.MenuDoWDoM, ...parsed.MenuDoHDoL];
 	const records = new Map(), jobs = [], inputs = [core, menu];
-	for (const match of core.matchAll(rowPattern)) {
+	const registryBlock = core.match(/^const JOBS = \{[\s\S]*?^\};/m)?.[0];
+	if (!registryBlock) fail("В core.js не найден JOBS");
+	for (const match of registryBlock.matchAll(rowPattern)) {
 		const [, code, object] = match;
 		const info = JSON.parse(object.replace(/([{,] )?(\w+): /g, '$1"$2": '));
-		if (!Object.hasOwn(roles, info.role) || !/^[a-z0-9]+$/i.test(info.name) || records.has(code)) fail("Проверьте запись CoreJob для " + code);
+		if (!Object.hasOwn(roles, info.role) || !/^[a-z0-9]+$/i.test(info.name) || records.has(code)) fail("Проверьте запись core.js для " + code);
 		const group = groups.find(g => g.name === roles[info.role]);
 		const item = group?.jobs.find(j => j.link === code);
 		if (!item) fail("Нет пункта меню для " + code);
@@ -51,12 +53,12 @@ function catalog(root) {
 		inputs.push(page);
 		const skills = "DB/Skills/" + (info.shared || info.role + "/" + info.name + ".json");
 		const job = {code, role: info.role, label: item.name, slug: info.name, skills,
-			combo: !!info.combo, hud: !!info.hud, ...details(page)};
+			roleActions: !!info.roleActions, combo: !!info.combo, hud: !!info.hud, ...details(page)};
 		records.set(code, {job, info, page, raw: object});
 		jobs.push(job);
 	}
-	if (!records.has("PLD") || jobs.length !== groups.flatMap(g => g.jobs).length) fail("CoreJob и меню профессий не совпадают");
-	return {jobs, records, core, menu, groups, version: digest(JSON.stringify(inputs))};
+	if (!records.has("PLD") || jobs.length !== groups.flatMap(g => g.jobs).length) fail("core.js и меню профессий не совпадают");
+	return {jobs, records, core, registryBlock, menu, groups, version: digest(JSON.stringify(inputs))};
 }
 
 function validate(input, old, jobs) {
@@ -73,7 +75,8 @@ function validate(input, old, jobs) {
 		if (typeof url !== "string" || !/^https:\/\/[a-z0-9.-]+\/[^\s"<>\\]{0,1500}$/i.test(url)) fail("Укажите ссылку HTTPS на задание");
 	}
 	if (![combo, hud, pve, pvp].every(v => typeof v === "boolean") || !(pve || pvp)) fail("Оставьте хотя бы один режим");
-	if (!pve && (combo || hud)) fail("Для Combo и HUD нужен режим PvE");
+	if (!pve) fail("Для запуска страницы ядру нужны активные умения PvE");
+	if (!old && role === "LimitedJob") fail("Для новой Limited Job требуется отдельная схема в ядре сайта");
 	if (peaceful(role) && (pvp || combo || hud)) fail("Для ремесла и сбора доступен только PvE");
 	if (old) {
 		if (old.tabs && ((!old.hasPve && pve) || (!old.hasPvp && pvp))) fail("На странице нет выбранного раздела");
@@ -100,16 +103,15 @@ function patchGuide(html, group, old, job, icon) {
 	const code = old ? old.code : group.jobs.at(-1).link;
 	const li = [...html.matchAll(/<li\b[^>]*>(?:(?!<li\b)[\s\S])*?<\/li>/g)].find(m => m[0].includes("Page/" + code));
 	if (!li) fail("Не найден пункт " + code + " в списке профессий");
-	const title = job.label + " (" + job.code + ")";
-	if (old) {
-		const before = old.label + " (" + code + ")";
-		if (!li[0].includes(before)) fail("Название в каталоге не совпадает с меню");
-		return html.replace(li[0], li[0].replace(before, title));
-	}
+	const before = group.jobs.find(item => item.link === code).name;
+	const text = "<span>" + before + (peaceful(job.role) ? " " : "") + "<small>";
+	if (!li[0].includes(text)) fail("Название в каталоге не совпадает с меню");
+	let item = li[0].replace(text, text.replace(before, job.label));
+	if (old) return html.replace(li[0], item);
 	const indent = html.slice(0, li.index).match(/\n[ \t]*$/)?.[0] || "\n";
-	const image = '<img class="job_img" src="' + icon + '" />';
-	const text = peaceful(job.role) ? "<p><i>" + image + "</i>" + title + "</p>" : image + title;
-	return html.replace(li[0], li[0] + indent + '<li><a href="/Page/' + job.code + '">' + text + "</a></li>");
+	item = item.replaceAll(code, job.code)
+		.replace("/Assets/images/DoWDoM/Job/" + job.code + ".png", icon);
+	return html.replace(li[0], li[0] + indent + item);
 }
 
 function plan(root, input) {
@@ -130,6 +132,7 @@ function plan(root, input) {
 		if (before !== after) changes.push({name, before, after});
 	};
 	const info = old ? {...record.info} : {name: slug, role};
+	if (!old && !peaceful(role)) info.roleActions = true;
 	if (!old && peaceful(role)) info.shared = slug + ".json";
 	if (job.label !== pretty(slug)) info.label = job.label;
 	else delete info.label;
@@ -182,9 +185,10 @@ function plan(root, input) {
 	}
 	if (!old || JSON.stringify(info) !== JSON.stringify(record.info)) {
 		const text = "{" + Object.entries(info).map(([field, value]) => field + ": " + JSON.stringify(value)).join(", ") + "}";
-		const core = old ? state.core.replace("\t" + code + ": " + record.raw, "\t" + code + ": " + text)
-			: state.core.replace(/\r?\n};/, "\n\t" + code + ": " + text + ",\n};");
-		if (core === state.core) fail("Не удалось обновить CoreJob.js");
+		const updated = old ? state.registryBlock.replace("\t" + code + ": " + record.raw, "\t" + code + ": " + text)
+			: state.registryBlock.replace(/\r?\n};/, "\n\t" + code + ": " + text + ",\n};");
+		const core = state.core.replace(state.registryBlock, () => updated);
+		if (core === state.core) fail("Не удалось обновить core.js");
 		put(registry, core);
 	}
 	if (!changes.length) fail("Нет изменений для сохранения");

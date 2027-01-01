@@ -65,7 +65,7 @@ function liveReload(server, {website, cdn, readVersion}) {
 
 	server.once("listening", () => {
 		watch(website, "/", false);
-		for (const dir of ["Assets/js", "Assets/css", "DB", "Page", "GoldSaucer"]) {
+		for (const dir of ["Assets/js", "Assets/css", "DB", "Page", "GoldSaucer", "Redesign"]) {
 			watch(path.join(website, dir), "/" + dir + "/");
 		}
 		if (cdn) watch(path.join(cdn, "data"), "/CDN/data/");
