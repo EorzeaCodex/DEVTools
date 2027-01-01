@@ -49,15 +49,18 @@ function makeTile(skill) {
 	const image = document.createElement("img");
 	image.alt = "";
 	image.loading = "lazy";
-	image.src = getIconUrl(skill.icon);
+	const src = getIconUrl(skill.icon);
+	if (src) image.src = src;
 	const info = document.createElement("span");
 	info.textContent = skill.skill;
 	const level = document.createElement("small");
 	level.textContent = skill.level;
 	info.append(level);
 	tile.append(image, info);
-	tile.title = "Копировать ссылку · " + skill.skill;
-	tile.onclick = () => copyIcon(new URL(publicIconUrl(skill.icon), location.href).href, skill.skill);
+	const link = publicIconUrl(skill.icon);
+	tile.disabled = !link;
+	tile.title = (link ? "Копировать ссылку · " : "Нет адреса иконки · ") + skill.skill;
+	tile.onclick = () => copyIcon(link, skill.skill);
 	return tile;
 }
 

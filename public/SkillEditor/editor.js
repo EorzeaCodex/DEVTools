@@ -17,7 +17,7 @@ function createSkillEditor(prefix = "") {
 		"PVE Skill": "Активные умения · PvE", "PVP Skill": "Умения · PvP", "PVP Skill LB": "Limit Break · PvP",
 		Trait: "Пассивные умения", Traits: "Пассивные умения", Action: "Активные умения",
 		"Role Action": "Ролевые умения · PvE", "PVP Actions": "Общие умения · PvP", "PVP Role Action": "Ролевые умения · PvP",
-		"Pet Actions": "Умения питомца", "Gatherer Role": "Умения собирателей", "Gatherer Traits": "Пассивные умения",
+		"Pet Actions": "Умения питомца", "Specialist Actions": "Умения специалиста", "Gatherer Role": "Умения собирателей", "Gatherer Traits": "Пассивные умения",
 	};
 	const roleNames = {
 		Tank: "Tank", Healer: "Healer", MeleeDPS: "Melee", PhysicalRangedDPS: "Physical Ranged",
@@ -35,6 +35,7 @@ function createSkillEditor(prefix = "") {
 	const buttons = new Map();
 	let code, path, source, tag, original, data, key, craft, shared, busy = false, onlyChanged = false;
 	let catalog, order, layout, dragged, plan;
+	let flags = {};
 	let drafts = {}, sequence = 1000000;
 	const baseline = k => drafts[k]?.row || original?.[k];
 
@@ -77,6 +78,7 @@ function createSkillEditor(prefix = "") {
 			if (!keys.length) throw Error("Нет записей умений в " + url);
 			snapshotSE = pairsSE = undefined;
 			$("se-load").hidden = true;
+			flags = {};
 			view = context;
 			code = id;
 			if (!scoped) previewPalette(code);
@@ -299,7 +301,7 @@ function createSkillEditor(prefix = "") {
 		const keys = source.filter(belongs);
 		const aligned = equal(keys, pageKeys);
 		const shown = aligned ? order.filter(belongs) : pageKeys;
-		const rows = shown.filter(k => data[k]).map(k => ({...data[k], key: k, label: displayKey(k)}));
+		const rows = shown.filter(k => data[k]).map(k => ({...forJob(data[k], code), key: k, label: displayKey(k)}));
 		const warning = !aligned || rows.length !== shown.length ? "Состав раздела изменился. Обновите редактор." : "";
 		return {rows, warning, writable: !warning && !scoped && keys.some(k => k !== groupName)};
 	}
@@ -311,14 +313,14 @@ function createSkillEditor(prefix = "") {
 		$("group").value = group(k);
 		select(k);
 		buttons.get(k).scrollIntoView({block: "nearest"});
-		$("fields").scrollIntoView({block: "center"});
+		$("card").scrollIntoView({block: "nearest"});
 		return true;
 	}
 
 	function renameFromGuide(k, name) {
 		if (scoped || !order.includes(k) || SkillData.check("name", name)) return;
 		remember();
-		data[k] = {...data[k], name};
+		data[k] = {...data[k], name: SkillData.jobNameValue(baseline(k).name, code, name)};
 		rebuild(k);
 	}
 
@@ -396,7 +398,7 @@ function createSkillEditor(prefix = "") {
 	}
 
 	function updateButton(k) {
-		const item = forJob(data[k], code);
+		const item = SkillData.previewForJob(forJob(data[k], code), code, original[k]);
 		const button = buttons.get(k);
 		const icon = getIconUrl(item.skill_icon);
 		if (icon && button.firstChild.getAttribute("src") !== icon) button.firstChild.src = icon;
@@ -502,7 +504,8 @@ function createSkillEditor(prefix = "") {
 	}
 
 	function fieldInput(field, value) {
-		const label = el("label", labels[field] + (typeof data[key][field] === "object" ? " · " + code : ""));
+		const personal = typeof data[key][field] === "object" || (field === "name" && (code === "MIN" || code === "BTN"));
+		const label = el("label", labels[field] + (personal ? " · " + code : ""));
 		const input = el(field === "content" ? "textarea" : "input");
 		input.id = prefix + "field-" + field;
 		if (field === "content") {
@@ -544,7 +547,8 @@ function createSkillEditor(prefix = "") {
 				const old = forJob(baseline(key), code).content;
 				text = text === plain(old) ? old : text.replaceAll("\n", old?.match(/<br\s*\/?>/i)?.[0] || "<br>");
 			}
-			if (typeof row[field] === "object") row[field][code] = text;
+			if (field === "name") row.name = SkillData.jobNameValue(baseline(key).name, code, text);
+			else if (typeof row[field] === "object") row[field][code] = text;
 			else if (field === "eorzeadb" && !text && !Object.hasOwn(baseline(key), field)) delete row[field];
 			else row[field] = text;
 			if (equal(row, data[key])) return;
@@ -552,6 +556,11 @@ function createSkillEditor(prefix = "") {
 			typing = true;
 			apply(row);
 		};
+	}
+
+	function setFlags(value) {
+		flags = value;
+		if (path && !$("workspace").hidden) preview();
 	}
 
 	function setGuide(snapshot, reviews, onReview, onPageChange) {
@@ -566,8 +575,10 @@ function createSkillEditor(prefix = "") {
 		}
 	}
 
+	const guideRow = (row, k) => SkillData.guideForJob(row, code, original[k]);
+
 	function matchGuide() {
-		pairsSE = snapshotSE && GuideDiff.indexByKey(order, data, snapshotSE.tables, reviewsSE);
+		pairsSE = snapshotSE && GuideDiff.indexByKey(order, data, snapshotSE.tables, reviewsSE, guideRow);
 	}
 
 	function select(k) {
@@ -620,7 +631,7 @@ function createSkillEditor(prefix = "") {
 			for (const k of buttons.keys()) updateButton(k);
 		} else {
 			const pair = pairsSE?.get(key);
-			if (pair?.b) GuideDiff.updateFields(pair, row, reviewsSE);
+			if (pair?.b) GuideDiff.updateFields(pair, guideRow(row, key), reviewsSE);
 			updateButton(key);
 		}
 		if (redraw) select(key);
@@ -644,7 +655,6 @@ function createSkillEditor(prefix = "") {
 	function preview() {
 		const item = forJob(data[key], code);
 		const prev = forJob(baseline(key), code);
-		$("title").textContent = item.name || "Без названия";
 		if (code === "roles") {
 			$("key").textContent = roleLabel(key, item) + " · " + displayKey(key);
 			if (view) $("shared").textContent = "Изменения затронут страницы " + view.usage.get(key).join(", ") + ".";
@@ -662,19 +672,23 @@ function createSkillEditor(prefix = "") {
 			}
 		}
 		$("error").textContent = error;
-		const url = getIconUrl(item.skill_icon);
-		if (url && $("icon").getAttribute("src") !== url) $("icon").src = url;
-		if (!url) $("icon").removeAttribute("src");
 
 		// В черновике используем будущие ключи, в общей базе — порядок выбранной профессии.
 		const job = JOBS[view?.code || code];
 		const target = displayKey(key);
-		const groups = job && Object.values(SiteCore.groupSkills(arrange().output, job.role, view?.code || code)).flat();
+		const rows = layout.changes.size ? arrange().output : data;
+		const groups = job && Object.values(SiteCore.groupSkills(rows, job.role, view?.code || code)).flat();
 		const section = groups?.find(g => g.items.some(s => s.key === target)) ||
 			{attribute: "db-role-action", items: []};
 		const skill = section.items.find(s => s.key === target) ||
 			{...item, ordinal: String(siblings(key).indexOf(key) + 1).padStart(2, "0"), key: target};
-		const article = SiteCore.card(skill, section, (previous, css) => {
+		const shown = SkillData.previewForJob(skill, code, original[key]);
+		$("title").textContent = shown.name || "Без названия";
+		const url = getIconUrl(shown.skill_icon);
+		if (url && $("icon").getAttribute("src") !== url) $("icon").src = url;
+		if (!url) $("icon").removeAttribute("src");
+
+		const article = SiteCore.card(shown, section, (previous, css) => {
 			const link = el("a");
 			link.className = css;
 			link.append(SiteCore.skillIcon(previous), previous.name);
@@ -686,12 +700,16 @@ function createSkillEditor(prefix = "") {
 			return link;
 		});
 		article.removeAttribute("id");
+		if (shown.name !== skill.name) article.querySelector(".identity h3").title = "В базе «" + skill.name + "»";
+		if (shown.skill_icon !== skill.skill_icon) article.querySelector(".identity .badge").title = "В превью показана иконка Botanist";
+		const status = SiteCore.skillStatus(flags, target) || (skill.updated && "update");
+		SiteCore.markSkill({row: article, status});
 		for (const link of article.querySelectorAll(".quest")) {
 			link.target = "_blank";
 			link.rel = "noopener";
 		}
 		$("card").replaceChildren(article);
-		renderGuidePreview($("se-preview"), snapshotSE, pairsSE?.get(key), item, article, reviewEffect);
+		renderGuidePreview($("se-preview"), snapshotSE, pairsSE?.get(key), shown, article, reviewEffect);
 	}
 
 	async function pick() {
@@ -767,7 +785,7 @@ function createSkillEditor(prefix = "") {
 		for (const k of dirty) {
 			try {
 				if (drafts[k]) SkillOrder.validateNew(data[k], SkillData);
-				else SkillData.validate({[k]: data[k]}, {[k]: original[k]});
+				else SkillData.validate({[k]: data[k]}, {[k]: original[k]}, path.split("/").pop());
 			} catch (error) {
 				if (scoped) {
 					$("group").value = group(k);
@@ -915,7 +933,7 @@ function createSkillEditor(prefix = "") {
 		};
 	}
 	return {
-		open, clear, setGuide, guideSection, focusSkill, syncOrder, renameFromGuide, importSkill, removeSkill,
+		open, clear, setFlags, setGuide, guideSection, focusSkill, syncOrder, renameFromGuide, importSkill, removeSkill,
 		get dirty() { return dirty.size > 0; },
 		get busy() { return busy; },
 	};

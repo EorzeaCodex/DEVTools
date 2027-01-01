@@ -55,7 +55,12 @@
 			if (await main.open(id)) {
 				current = id;
 				setJob(id);
+				const flags = id !== "roles" && SiteCore.loadUpdateFlags(id);
 				await openRoles(id);
+				// Медленный CDN не должен задерживать редактор или менять другую профессию.
+				if (flags) flags.then(value => {
+					if (current === id) editors.forEach(editor => editor.setFlags(value));
+				});
 				await selectGuide(id);
 			}
 		} finally {

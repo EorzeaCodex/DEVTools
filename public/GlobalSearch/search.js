@@ -42,29 +42,47 @@
 		return row;
 	}
 
+	function skillRow(item) {
+		const row = node("div", null, "row");
+		row.append(node("code", item["db-skill"]), node("strong", item.skill), node("span", item.level, "hint"));
+		return row;
+	}
+
+	// Поисковые строки готовим один раз на сборку. В скачиваемый JSON они не попадают.
+	function groupRows(index, changes) {
+		const groups = new Map();
+		function add(code, name) {
+			const group = {name, search: (code + " " + name).toLowerCase(), all: [], diff: []};
+			groups.set(code, group);
+			return group;
+		}
+		for (const {page_job: code, job, skills} of index) {
+			const group = add(code, job);
+			for (const item of skills) {
+				group.all.push({item, search: [item["db-skill"], item.skill, item.level].join(" ").toLowerCase()});
+			}
+		}
+		for (const item of changes) {
+			// Удалённая профессия может уже отсутствовать в новой базе.
+			const group = groups.get(item.code) || add(item.code, item.code);
+			const search = [item.key, item.before?.skill, item.after?.skill, item.before?.level, item.after?.level];
+			group.diff.push({item, search: search.join(" ").toLowerCase()});
+		}
+		return groups;
+	}
+
 	function draw() {
 		if (!plan) return;
 		$("all").setAttribute("aria-pressed", showAll);
 		$("diff").setAttribute("aria-pressed", !showAll);
 		const query = $("query").value.trim().toLowerCase();
 		const states = showAll ? skillGroups : changeGroups;
-		const groups = new Map();
-		for (const {page_job: code, job, skills} of plan.index) {
-			groups.set(code, {name: job, rows: showAll ? skills : []});
-		}
-		if (!showAll) {
-			for (const change of plan.changes) {
-				// Удалённая профессия может уже отсутствовать в новой базе.
-				if (!groups.has(change.code)) groups.set(change.code, {name: change.code, rows: []});
-				groups.get(change.code).rows.push(change);
-			}
-		}
-
+		const render = showAll ? skillRow : changeRow;
 		const list = document.createDocumentFragment();
-		for (const [code, {name, rows}] of groups) {
-			const matches = !query || (code + " " + name).toLowerCase().includes(query) ? rows :
-				rows.filter(item => (showAll ? [item["db-skill"], item.skill, item.level] :
-					[item.key, item.before?.skill, item.after?.skill, item.before?.level, item.after?.level]).join(" ").toLowerCase().includes(query));
+		for (const [code, section] of plan.groups) {
+			const {name, search} = section;
+			const rows = showAll ? section.all : section.diff;
+			const matches = !query || search.includes(query) ? rows : rows.filter(row => row.search.includes(query));
 			if (!matches.length) continue;
 
 			const group = node("details", null, "job-group");
@@ -73,19 +91,21 @@
 			if (name !== code) heading.append(node("small", code));
 			heading.append(node("span", matches.length, "count"));
 			group.append(heading);
+			// Свёрнутой профессии достаточно заголовка и счётчика.
+			function fill() {
+				if (!group.open || group.childElementCount > 1) return;
+				const items = document.createDocumentFragment();
+				for (const {item} of matches) items.append(render(item));
+				group.append(items);
+			}
 			group.open = Boolean(query) || (states.get(code) ?? !showAll);
+			fill();
 			group.ontoggle = () => {
 				if (!group.isConnected) return;
 				if (!query) states.set(code, group.open);
+				fill();
 				updateToggle();
 			};
-			for (const item of matches) {
-				if (showAll) {
-					const row = node("div", null, "row");
-					row.append(node("code", item["db-skill"]), node("strong", item.skill), node("span", item.level, "hint"));
-					group.append(row);
-				} else group.append(changeRow(item));
-			}
 			list.append(group);
 		}
 		$("toggle-groups").hidden = !list.childElementCount;
@@ -120,8 +140,10 @@
 			if (save) {
 				await request(true);
 				saved = true;
-			}
-			plan = await request(false);
+				// Сервер уже сверил этот же индекс и версию каталога перед записью.
+				plan = {index: plan.index, connected: true, changes: [], token: null};
+			} else plan = await request(false);
+			plan.groups = groupRows(plan.index, plan.changes);
 			const total = plan.index.reduce((n, job) => n + job.skills.length, 0);
 			$("summary").textContent = "Профессий · " + plan.index.length + "　 Умений · " + total;
 			$("total").textContent = plan.changes.length;

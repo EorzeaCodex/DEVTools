@@ -34,7 +34,7 @@
 				</div>
 			</div>
 			<div class="page-actions">
-				<button id="guide-open" data-icon="compare" hidden>Сверка<span class="detail"> с FFXIV EU</span></button>
+				<button id="guide-open" data-icon="compare" hidden>Сверка<span class="detail"> с FFXIV Lodestone</span></button>
 				<button id="download" data-icon="download" disabled>Скачать<span class="detail"> JSON</span></button>
 				<button class="primary" id="save" data-icon="save" disabled>Сохранить<span class="detail"> в DB</span></button>
 			</div>
@@ -47,14 +47,6 @@
 			<p id="status" role="status" class="editor-status hint">Загружаю умения…</p>
 		</div>
 		<div id="workspace" hidden>
-			<section class="skill-panel" aria-label="Предпросмотр умений">
-				<div class="skills" data-view="list" id="card" aria-label="Наша DB"></div>
-				<div class="se-preview" id="se-preview" aria-label="FFXIV EU" hidden></div>
-				<div class="se-load" id="se-load" hidden>
-					<button type="button" id="se-show">Загрузить с FFXIV EU</button>
-					<span id="se-status" role="status"></span>
-				</div>
-			</section>
 			<div class="layout">
 				<section class="panel library">
 					<div class="bar">
@@ -66,32 +58,42 @@
 					<select id="group" aria-label="Раздел"></select>
 					<div id="list" class="skill-list"></div>
 				</section>
-				<section class="panel record">
-					<div class="bar">
-						<div class="actions"><img id="icon" alt="" width="44" height="44" class="skill-icon">
-							<div><h2 id="title" class="skill-title"></h2><code id="key" class="skill-key"></code></div>
+				<div class="skill-column">
+					<section class="skill-panel" aria-label="Предпросмотр умений">
+						<div class="skills" data-view="list" id="card" aria-label="Наша DB"></div>
+						<div class="se-preview" id="se-preview" aria-label="FFXIV Lodestone" hidden></div>
+						<div class="se-load" id="se-load" hidden>
+							<button type="button" id="se-show">Загрузить с FFXIV Lodestone</button>
+							<span id="se-status" role="status"></span>
 						</div>
-						<div class="actions">
-							<button id="undo" disabled>Отменить</button>
-							<button id="redo" disabled>Повторить</button>
-							<button id="reset" disabled>Сбросить строку</button>
+					</section>
+					<section class="panel record">
+						<div class="bar">
+							<div class="actions"><img id="icon" alt="" width="44" height="44" class="skill-icon">
+								<div><h2 id="title" class="skill-title"></h2><code id="key" class="skill-key"></code></div>
+							</div>
+							<div class="actions">
+								<button id="undo" disabled>Отменить</button>
+								<button id="redo" disabled>Повторить</button>
+								<button id="reset" disabled>Сбросить строку</button>
+							</div>
 						</div>
-					</div>
-					<div class="actions" id="ordering">
-						<label for="position">Позиция в разделе</label>
-						<select id="position"></select>
-						<button id="up" title="Переместить выше">↑ Выше</button>
-						<button id="down" title="Переместить ниже">↓ Ниже</button>
-						<button class="danger" id="delete-skill">Удалить умение</button>
-					</div>
-					<p class="skill-shared hint" id="shared" hidden></p>
-					<div id="fields" class="skill-fields"></div>
-					<details id="assets" class="skill-assets">
-						<summary>Иконка и задание на получение</summary>
-						<div id="links" class="skill-links"></div>
-					</details>
-					<p id="error" class="skill-error error" role="alert"></p>
-				</section>
+						<div class="actions" id="ordering">
+							<label for="position">Позиция в разделе</label>
+							<select id="position"></select>
+							<button id="up" title="Переместить выше">↑ Выше</button>
+							<button id="down" title="Переместить ниже">↓ Ниже</button>
+							<button class="danger" id="delete-skill">Удалить умение</button>
+						</div>
+						<p class="skill-shared hint" id="shared" hidden></p>
+						<div id="fields" class="skill-fields"></div>
+						<details id="assets" class="skill-assets">
+							<summary>Иконка и задание на получение</summary>
+							<div id="links" class="skill-links"></div>
+						</details>
+						<p id="error" class="skill-error error" role="alert"></p>
+					</section>
+				</div>
 			</div>
 		</div>
 		<section id="role-panel" aria-labelledby="role-heading" hidden>
@@ -107,10 +109,10 @@
 	</main>
 	<dialog id="guide-dialog" aria-labelledby="guide-title">
 		<div class="bar">
-			<div><h2 id="guide-title">Сверка с FFXIV EU</h2><p class="hint" id="guide-date"></p></div>
+			<div><h2 id="guide-title">Сверка с FFXIV Lodestone</h2><p class="hint" id="guide-date"></p></div>
 			<div class="actions">
-				<a id="guide-link" target="_blank" rel="noopener" hidden>FFXIV EU ↗</a>
-				<button id="guide-reload">Обновить с FFXIV EU</button>
+				<a id="guide-link" target="_blank" rel="noopener" hidden>FFXIV Lodestone ↗</a>
+				<button id="guide-reload">Обновить с FFXIV Lodestone</button>
 				<button id="guide-close" aria-label="Закрыть">Закрыть</button>
 			</div>
 		</div>
@@ -118,7 +120,7 @@
 		<div class="actions" id="guide-tools" hidden>
 			<div class="switcher">
 				<button id="guide-db" aria-pressed="true">Наша DB</button>
-				<button id="guide-history" aria-pressed="false">Снимок FFXIV EU</button>
+				<button id="guide-history" aria-pressed="false">Снимок FFXIV Lodestone</button>
 			</div>
 			<select id="guide-filter" aria-label="Фильтр различий">
 				<option value="all">Все умения</option>
@@ -130,7 +132,7 @@
 		<div id="guide-content" tabindex="0"></div>
 		<div id="guide-footer" class="bar" hidden>
 			<p class="hint" id="guide-note"></p>
-			<button id="guide-remember">Сохранить снимок FFXIV EU</button>
+			<button id="guide-remember">Сохранить снимок FFXIV Lodestone</button>
 		</div>
 	</dialog>
 	<dialog id="add-dialog" aria-labelledby="add-title">

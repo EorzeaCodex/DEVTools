@@ -338,17 +338,10 @@ function draw() {
 }
 
 function preview() {
-	const {registry} = state;
-	// В черновике незаполненный шаг показываем как свободное место на схеме.
-	const data = structuredClone(state.data);
-	for (const block of blocks(data)) {
-		for (const {steps} of sequences(block)) {
-			steps.forEach((step, i) => { if (!step?.skill) steps[i] = null; });
-		}
-	}
+	// Пустой шаг сохраняет место в цепочке. null обозначает разрыв ветки.
 	const target = $("preview");
 	target.className = "combo-panel";
-	SiteCore.renderCombos(target, data, registry, (skill, css, label) => {
+	SiteCore.renderCombos(target, state.data, state.registry, (skill, css, label) => {
 		const link = node("a", null, css);
 		link.append(SiteCore.skillIcon(skill), label);
 		return link;
@@ -379,11 +372,14 @@ function refresh() {
 async function loadJob(job) {
 	const {name, files} = getJob(job);
 	const file = name + ".json";
-	const [db, response] = await Promise.all([
-		SiteCore.loadJSON(files.skills),
+	const [skills, response] = await Promise.all([
+		fetch(files.skills, {cache: "no-store"}),
 		fetch(files.combo, {cache: "no-store"}),
 	]);
 	if (!response.ok) throw new Error("HTTP " + response.status);
+	if (!skills.ok) throw new Error("Умения · HTTP " + skills.status);
+	const db = await skills.json();
+	const skillsVersion = skills.headers.get("ETag");
 	const original = await response.json();
 	const version = response.headers.get("ETag");
 	const registry = new Map();
@@ -394,7 +390,7 @@ async function loadJob(job) {
 	for (const block of blocks(original)) {
 		if (original.forms || block.rows || !templates.some(t => sameShape(block, t))) templates.push(block);
 	}
-	return {job, file, registry, templates, version, original, data: structuredClone(original), index: 0, undo: [], redo: []};
+	return {job, file, registry, templates, version, skillsVersion, original, data: structuredClone(original), index: 0, undo: [], redo: []};
 }
 
 async function switchJob(job) {
@@ -405,7 +401,10 @@ async function switchJob(job) {
 	for (const id of ["undo", "redo", "copy", "download", "save"]) $(id).disabled = true;
 	message("Загрузка " + job + "…");
 	try {
-		if (!drafts.has(job)) drafts.set(job, await loadJob(job));
+		const cached = drafts.get(job);
+		if (!cached || (!cached.saving && !cached.undo.length && !cached.redo.length)) {
+			drafts.set(job, await loadJob(job));
+		}
 		state = drafts.get(job);
 		previewPalette(job);
 		$("template").replaceChildren();
@@ -415,6 +414,7 @@ async function switchJob(job) {
 	} catch (e) {
 		state = previous;
 		if (state) {
+			previewPalette(state.job);
 			draw();
 			$("workspace").hidden = false;
 		}
@@ -449,7 +449,7 @@ async function saveToDatabase() {
 	try {
 		const response = await fetch(getJob(draft.job).files.combo, {
 			method: "PUT",
-			headers: {"Content-Type": "application/json", "X-DevTools": "combo", "If-Match": draft.version},
+			headers: {"Content-Type": "application/json", "X-DevTools": "combo", "If-Match": draft.version, "X-Skills-Version": draft.skillsVersion},
 			body: json,
 		});
 		if (!response.ok) throw new Error(await response.text());
@@ -506,7 +506,7 @@ function initEditor() {
 		try {
 			const data = JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
 			if (state !== draft) return;
-			validateCombo(data, state.original);
+			validateCombo(data, state.original, state.registry);
 			edit(() => { state.data = data; state.index = 0; });
 		} catch (e) {
 			message("Импорт отменён. " + e.message, true);

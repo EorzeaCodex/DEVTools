@@ -61,7 +61,7 @@ function prepare(root, input, tag) {
 			if (!SkillData.isSkill(data[key])) throw Error("Нет данных нового умения");
 			SkillOrder.validateNew(data[key], SkillData);
 		}
-		SkillData.validate(data, baseline);
+		SkillData.validate(data, baseline, name.split("/").pop());
 		// Порядок исходных полей определяет сервер. Не доверяем порядку ключей в запросе.
 		const rows = Object.fromEntries(Object.keys(baseline).map(key => [key, data[key]]));
 		arranged = SkillOrder.arrange(rows, order, roles);
@@ -79,6 +79,9 @@ function prepare(root, input, tag) {
 	}
 	const primary = job?.tabs ? /^PVE Skill \d+$/ : /^Action \d+$/;
 	if (!roles && !Object.keys(output).some(key => primary.test(key))) fail("Оставьте хотя бы одно активное умение");
+	if (job?.pvp && !Object.keys(output).some(key => /^PVP Skill \d+$/.test(key))) {
+		fail("Оставьте хотя бы одно активное умение PvP или отключите PvP в редакторе профессий.");
+	}
 	const after = SkillData.serialize(output, before);
 	const files = [{name, before, after}];
 	const affected = jobs.filter(j => j.skills === name);

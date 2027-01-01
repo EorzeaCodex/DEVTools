@@ -4,14 +4,21 @@ function createGuideComparison(main, roles) {
 	const $ = id => document.getElementById("guide-" + id);
 	const dialog = $("dialog"), content = $("content");
 	const groups = {
+		Action: "Классовые умения", "Specialist Actions": "Умения специалиста", Traits: "Пассивные умения",
+		"Gatherer Role": "Ролевые умения собирателей", "Gatherer Traits": "Пассивные умения",
 		"PVE Skill": "Активные умения · PvE", "Role Action": "Ролевые умения · PvE",
 		Trait: "Пассивные умения", "Role Traits": "Ролевые пассивные умения",
 		"PVP Skill": "Умения · PvP", "PVP Skill LB": "Limit Break · PvP",
 		"PVP Actions": "Общие умения · PvP", "PVP Role Action": "Ролевые умения · PvP",
 	};
 	const labels = {...SkillData.labels, owners: "Классы и роли", numbers: "Числа в эффекте"};
-	const kinds = {same: "На месте", move: "Перенос", shift: "Сдвиг", review: "Проверить пару", add: "Только на FFXIV EU", remove: "Только у нас"};
-	const date = item => new Date(item.time).toLocaleString("ru-RU");
+	const kinds = {same: "На месте", move: "Перенос", shift: "Сдвиг", review: "Проверить пару", add: "Только на FFXIV Lodestone", remove: "Только у нас"};
+	const sharedWarning = () => {
+		const file = JOBS[code]?.shared;
+		const jobs = file && Object.keys(JOBS).filter(id => JOBS[id].shared === file);
+		return jobs?.length > 1 ? "\nОбщий раздел изменится у " + jobs.join(", ") + "." : "";
+	};
+	const date = guideDate;
 	const el = (tag, text, cls) => {
 		const node = document.createElement(tag);
 		if (text != null) node.textContent = text;
@@ -68,7 +75,7 @@ function createGuideComparison(main, roles) {
 		if (kind === "review") box.append(el("p", "Возможное переименование или дубликат. Проверь обе записи вручную.", "guide-warning"));
 		if (kind === "move" || kind === "add") {
 			const prior = rows.find(other => other.to === to - 1);
-			box.append(el("p", prior ? "На сайте FFXIV EU после «" + prior.b.name + "»" : "На сайте FFXIV EU в начале раздела", "guide-warning"));
+			box.append(el("p", prior ? "На сайте FFXIV Lodestone после «" + prior.b.name + "»" : "На сайте FFXIV Lodestone в начале раздела", "guide-warning"));
 		}
 		if (history || warning) return box;
 		const actions = el("div", null, "actions");
@@ -78,15 +85,15 @@ function createGuideComparison(main, roles) {
 		}));
 		if (row.review) actions.append(guideReviewButton(row, reviewEffect));
 		if (row.suspect && !GuideDiff.shared(group) && a && b && !SkillData.check("name", b.name)) {
-			actions.append(button("Взять название из FFXIV EU", () => {
-				if (!confirm("Переименовать «" + a.name + "» в «" + b.name + "» в черновике? Остальные поля сохранятся.")) return;
+			actions.append(button("Взять название из FFXIV Lodestone", () => {
+				if (!confirm("Переименовать «" + a.name + "» в «" + b.name + "» в черновике? Остальные поля сохранятся." + (JOBS[code]?.role === "Craft" ? sharedWarning() : ""))) return;
 				editor.renameFromGuide(a.key, b.name);
 				render();
 				$("note").textContent = "Название изменено в черновике. Проверь оставшиеся строки раздела.";
 			}));
 		}
 		if (writable && kind === "add") actions.append(button("Добавить в черновик · №" + to, () => {
-			if (!confirm("Добавить «" + b.name + "» с английским описанием? Перед сохранением проверь перевод, класс, иконку и форму области.")) return;
+			if (!confirm("Добавить «" + b.name + "» с английским описанием? Перед сохранением проверь перевод, класс, иконку и форму области." + sharedWarning())) return;
 			try {
 				editor.importSkill(group, b, to - 1);
 				dialog.close();
@@ -107,7 +114,7 @@ function createGuideComparison(main, roles) {
 		node.dataset.kind = kind === "same" && fields.length ? "change" : kind;
 		const summary = el("summary", null, "guide-grid");
 		const steps = from && to && from !== to ? " · " + from + " → " + to : "";
-		const label = history && kind === "remove" ? "Убрано из FFXIV EU" : history && kind === "add" ? "Добавлено в FFXIV EU" : kinds[kind];
+		const label = history && kind === "remove" ? "Убрано из FFXIV Lodestone" : history && kind === "add" ? "Добавлено в FFXIV Lodestone" : kinds[kind];
 		const state = el("span", [label + steps, ...fields.map(k => labels[k] || k)].join(" · "), "guide-state");
 		if (row.reviewed) state.append(" · ✓ Эффект проверен");
 		summary.append(nameCell(a, from), state, nameCell(b, to));
@@ -140,7 +147,7 @@ function createGuideComparison(main, roles) {
 
 	function render() {
 		const {snapshot, previous} = result;
-		$("date").textContent = (history ? date(previous) + " → " : result.saved ? "Сохранённый снимок · " : "Загружено с FFXIV EU · ") + date(snapshot);
+		$("date").textContent = (history ? date(previous) + " → " : result.saved ? "Сохранённый снимок · " : "Загружено с FFXIV Lodestone · ") + date(snapshot);
 		$("db").setAttribute("aria-pressed", String(!history));
 		$("history").setAttribute("aria-pressed", String(history));
 		$("history").disabled = !previous;
@@ -150,7 +157,7 @@ function createGuideComparison(main, roles) {
 		const rows = sections.flatMap(s => s.rows);
 		const count = kind => rows.filter(r => r.kind === kind).length;
 		const warnings = sections.filter(s => s.warning).length;
-		status(["Переносов " + count("move"), "сдвигов " + count("shift"), (history ? "добавлено " : "только на FFXIV EU ") + count("add"),
+		status(["Переносов " + count("move"), "сдвигов " + count("shift"), (history ? "добавлено " : "только на FFXIV Lodestone ") + count("add"),
 			(history ? "убрано " : "только у нас ") + count("remove"), "спорных пар " + count("review"),
 			"различий в полях у " + rows.filter(r => r.fields.length).length + " умений",
 			...(warnings ? ["неполных разделов " + warnings] : [])].join(" · "), warnings > 0);
@@ -166,8 +173,8 @@ function createGuideComparison(main, roles) {
 			head.append(el("h3", (groups[group] || group) + " · " + count + " / " + target));
 			const moved = rows.some(r => r.kind === "move");
 			const complete = rows.every(r => r.a && r.b);
-			if (writable && moved && complete) head.append(button("Применить порядок FFXIV EU", () => {
-				if (!confirm("Переставить все строки раздела «" + (groups[group] || group) + "» в порядке, указанном на FFXIV EU? Перевод сохранится.")) return;
+			if (writable && moved && complete) head.append(button("Применить порядок FFXIV Lodestone", () => {
+				if (!confirm("Переставить все строки раздела «" + (groups[group] || group) + "» в порядке, указанном на FFXIV Lodestone? Перевод сохранится." + sharedWarning())) return;
 				editor.syncOrder(group, rows.map(r => r.a.key));
 				render();
 				$("note").textContent = "Порядок в черновике обновлён. Закрой сверку и нажми «" + (editor === roles ? "Сохранить ролевые умения" : "Сохранить в DB") + "».";
@@ -175,10 +182,10 @@ function createGuideComparison(main, roles) {
 			area.append(head);
 			const note = warning || (!history && rows.some(r => r.kind === "review") ? "Есть спорные пары. Проверь названия, уровни и эффекты в редакторе. Синхронизация этого раздела приостановлена."
 				: !history && GuideDiff.shared(group) ? "Порядок общих умений определяет ядро сайта. Параметры можно изменить в редакторе ролевых умений."
-				: writable && !complete ? "Сначала проверь лишние и недостающие записи. Когда состав совпадёт, можно применить порядок FFXIV EU." : "");
+				: writable && !complete ? "Сначала проверь лишние и недостающие записи. Когда состав совпадёт, можно применить порядок FFXIV Lodestone." : "");
 			if (note) area.append(el("p", note, "guide-warning"));
 			const cols = el("div", null, "guide-grid guide-cols");
-			cols.append(el("span", history ? "Предыдущий снимок FFXIV EU" : "Наша DB · черновик"), el("span", "Различия"), el("span", "FFXIV EU"));
+			cols.append(el("span", history ? "Предыдущий снимок FFXIV Lodestone" : "Наша DB · черновик"), el("span", "Различия"), el("span", "FFXIV Lodestone"));
 			area.append(cols, ...visible.map(row => rowView(row, section)));
 			content.append(area);
 		}
@@ -196,17 +203,17 @@ function createGuideComparison(main, roles) {
 		const ready = Boolean(result?.snapshot);
 		$("tools").hidden = $("footer").hidden = $("link").hidden = !ready;
 		$("remember").disabled = !result?.token;
-		$("reload").textContent = ready ? "Обновить с FFXIV EU" : "Загрузить с FFXIV EU";
+		$("reload").textContent = ready ? "Обновить с FFXIV Lodestone" : "Загрузить с FFXIV Lodestone";
 		content.replaceChildren();
 		if (!ready) {
 			$("date").textContent = "";
-			status("Снимка пока нет. Нажми «Загрузить с FFXIV EU», чтобы получить таблицы этой профессии.");
+			status("Снимка пока нет. Нажми «Загрузить с FFXIV Lodestone», чтобы получить таблицы этой профессии.");
 			return;
 		}
 		$("link").href = result.snapshot.url;
 		history = false;
 		render();
-		if (!result.token && !result.saved) $("note").textContent = "Не все таблицы FFXIV EU найдены. Сохранение снимка отключено для защиты эталона.";
+		if (!result.token && !result.saved) $("note").textContent = "Не все таблицы FFXIV Lodestone найдены. Сохранение снимка отключено для защиты эталона.";
 	}
 
 	function reviewEffect(pair) {
@@ -218,7 +225,7 @@ function createGuideComparison(main, roles) {
 		const save = action === "save";
 		if (save && (!result?.token || (result.previous && !confirm("Заменить предыдущий английский снимок этой профессии текущим?")))) return;
 		const message = decision ? "Сохраняю отметку…" : save ? "Сохраняю снимок…"
-			: action === "local" ? "Проверяю локальный снимок…" : "Загружаю таблицы с сайта FFXIV EU…";
+			: action === "local" ? "Проверяю локальный снимок…" : "Загружаю таблицы с сайта FFXIV Lodestone…";
 		const job = document.getElementById("job");
 		const locked = job.disabled;
 		job.disabled = $("open").disabled = loading = true;
@@ -255,7 +262,7 @@ function createGuideComparison(main, roles) {
 				showComparison();
 				if (decision) content.scrollTop = scroll;
 			}
-			if (save) status("Снимок FFXIV EU сохранён. Локальная DB не менялась.");
+			if (save) status("Снимок FFXIV Lodestone сохранён. Локальная DB не менялась.");
 		} catch (error) {
 			status(error.message, true);
 			if (decision && !dialog.open) window.alert(error.message);
@@ -272,7 +279,7 @@ function createGuideComparison(main, roles) {
 	$("dialog").oncancel = event => { if (loading) event.preventDefault(); };
 	$("open").onclick = () => {
 		if (loading || main.busy || roles.busy) return;
-		$("title").textContent = "Сверка с FFXIV EU · " + code;
+		$("title").textContent = "Сверка с FFXIV Lodestone · " + code;
 		$("date").textContent = $("query").value = "";
 		$("filter").value = "all";
 		dialog.showModal();
@@ -287,7 +294,7 @@ function createGuideComparison(main, roles) {
 	return id => {
 		code = id;
 		result = null;
-		$("open").hidden = !["Tank", "Healer", "MeleeDPS", "PhysicalDPS", "MagicalDPS"].includes(JOBS[id]?.role);
+		$("open").hidden = !["Tank", "Healer", "MeleeDPS", "PhysicalDPS", "MagicalDPS", "Craft", "Gathering"].includes(JOBS[id]?.role);
 		for (const {box, status} of previews) {
 			box.hidden = $("open").hidden;
 			status.textContent = "";

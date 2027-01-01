@@ -2,8 +2,17 @@
 .editor-status[data-state=ok] { color: #87e2bc; }
 .editor-status[data-state=dirty], .skill-shared { color: #ffd594; }
 .editor-status[data-state=error] { color: #ffaaa6; }
-.layout { display: grid; grid-template-columns: var(--sidebar) minmax(0, 1fr); gap: 18px; align-items: start; }
-.layout .record { margin-top: 0; }
+.layout {
+	--gap: 18px;
+	display: grid;
+	grid-template-columns: max(260px, 100% - 940px - var(--gap)) minmax(0, 1fr);
+	gap: var(--gap);
+	align-items: start;
+}
+.skill-column { min-width: 0; }
+@media (min-width: 741px) and (min-height: 640px) {
+	.library { position: sticky; top: 12px; }
+}
 .library { display: grid; gap: 10px; }
 .library .find, .skill-picker .find { width: 100%; }
 .skill-list { overflow: auto; max-height: clamp(345px, 52vh, 735px); scrollbar-width: thin; }
@@ -108,6 +117,15 @@ dialog::backdrop { background: #070811bb; }
 	#role-save { width: 100%; }
 }
 
-.skill-panel { margin-bottom: 14px; }
-.skill-panel dl { margin: 0; }
+.skill-panel { padding-bottom: 0; margin-bottom: var(--gap); container: preview / inline-size; }
+@container preview (width < 700px) {
+	.skill-panel .skills[data-view=list] article:not([hidden]) {
+		display: block;
+		.summary { border-right: 0; border-bottom: 1px solid var(--stroke); }
+		&:is(.skill_update,.skill_new) .identity h3 { padding-right: var(--status-space); }
+		&:is(.skill_update,.skill_new) .description { padding-top: 16px; }
+	}
+}
+.skill-panel dl { margin-bottom: 0; }
 .skill-panel dd { margin: 0; }
+.skill-panel .quest { font-weight: 700; }

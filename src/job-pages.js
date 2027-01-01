@@ -73,31 +73,34 @@ function editPage(page, old, job) {
 	return page;
 }
 
+function newActions({code, role}, icon, pvp, n) {
+	const craft = peaceful(role);
+	const mp = ["Tank", "Healer", "MagicalDPS"].includes(role);
+	const skills = {};
+	const prefix = craft ? "Action" : pvp ? "PVP Skill" : "PVE Skill";
+	for (let i = 1; i <= n; i++) {
+		const key = prefix + " " + count(i);
+		const skill = {name: "Умение " + count(i), skill_icon: icon};
+		if (!craft && !pvp) {
+			if (icon.endsWith("/" + code + ".png")) skill.job_icon = code;
+			else skill.job_class_01 = {PhysicalDPS: "PhysicalRangedDPS", MagicalDPS: "MagicalRangedDPS", LimitedJob: "MeleeDPS"}[role] || role;
+		}
+		if (!pvp) skill.level = "1";
+		if (!craft) Object.assign(skill, {classification: "Способность", cast: "Мгновенная", recast: "—"});
+		if (craft || (mp && !pvp)) skill.cost = "-";
+		if (!craft) Object.assign(skill, {range: "0y", radius_img: "R1", radius: "0y"});
+		skill.content = "Описание умения";
+		skills[key] = skill;
+	}
+	return skills;
+}
+
 function newPage(base, job, icon) {
 	const {code, role, label} = job;
 	const craft = peaceful(role);
 	const css = {Tank: "tank", Healer: "healer", Craft: "craft job-trade", Gathering: "gathering job-trade"}[role] || "dps";
-	const mp = ["Tank", "Healer", "MagicalDPS"].includes(role);
-	const skills = {};
-	function actions(pvp, n) {
-		const prefix = craft ? "Action" : pvp ? "PVP Skill" : "PVE Skill";
-		for (let i = 1; i <= n; i++) {
-			const key = prefix + " " + count(i);
-			const skill = {name: "Умение " + count(i), skill_icon: icon};
-			if (!craft && !pvp) {
-				if (icon.endsWith("/" + code + ".png")) skill.job_icon = code;
-				else skill.job_class_01 = {PhysicalDPS: "PhysicalRangedDPS", MagicalDPS: "MagicalRangedDPS", LimitedJob: "MeleeDPS"}[role] || role;
-			}
-			if (!pvp) skill.level = "1";
-			if (!craft) Object.assign(skill, {classification: "Способность", cast: "Мгновенная", recast: "—"});
-			if (craft || (mp && !pvp)) skill.cost = "-";
-			if (!craft) Object.assign(skill, {range: "0y", radius_img: "R1", radius: "0y"});
-			skill.content = "Описание умения";
-			skills[key] = skill;
-		}
-	}
-	actions(false, job.pveCount);
-	if (job.pvp) actions(true, job.pvpCount);
+	const skills = newActions(job, icon, false, job.pveCount);
+	if (job.pvp) Object.assign(skills, newActions(job, icon, true, job.pvpCount));
 	// Берём актуальную оболочку, включая версии скриптов и кнопки навигации.
 	const original = {...details(base), label: "Paladin", combo: base.includes('id="anchor_pve_combo"'), hud: base.includes('id="anchor_hud"')};
 	let page = editPage(base, original, {...job, links: original.links, description: original.description})
@@ -118,4 +121,4 @@ function newPage(base, job, icon) {
 	return {page, skills};
 }
 
-module.exports = {roles, peaceful, details, editPage, newPage};
+module.exports = {roles, peaceful, details, editPage, newPage, newActions};

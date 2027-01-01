@@ -8,14 +8,14 @@ function sameShape(part, template) {
 	}
 	if (typeof template !== "object") return typeof part === typeof template;
 	if (!part || typeof part !== "object" || Array.isArray(part)) return false;
-	if ("skill" in template) {
+	if (Object.hasOwn(template, "skill")) {
 		return typeof part.skill === "string" && /^PVE Skill \d+$/.test(part.skill) && !(part.previous && part.alternate)
 			&& Object.keys(part).every(k => ["skill", "previous", "alternate", "caption", "inline", "breakBeforeCaption"].includes(k))
 			&& ["previous", "alternate", "caption"].every(k => !(k in part) || typeof part[k] === "string")
 			&& ["inline", "breakBeforeCaption"].every(k => !(k in part) || typeof part[k] === "boolean");
 	}
 	return part.layout === template.layout && Object.keys(template).every(k => sameShape(part[k], template[k]))
-		&& Object.keys(part).every(k => k in template);
+		&& Object.keys(part).every(k => Object.hasOwn(template, k));
 }
 
 function validateReferences(value, keys) {
@@ -33,7 +33,7 @@ function validateReferences(value, keys) {
 	for (const part of Object.values(value)) validateReferences(part, keys);
 }
 
-function validateCombo(data, original) {
+function validateCombo(data, original, keys) {
 	const blocks = value => value.forms ?? value.combos;
 	if (!data || !Array.isArray(blocks(data)) || !blocks(data).length || typeof data.title !== "string" || !data.title.trim() || Boolean(data.forms) !== Boolean(original.forms) || (data.forms && data.combos)) {
 		throw new Error("Выберите файл комбо для текущей профессии.");
@@ -44,7 +44,7 @@ function validateCombo(data, original) {
 	if (Object.keys(data).some(key => key !== "note" && !Object.hasOwn(original, key))) throw new Error("Неизвестное поле комбо");
 	if (data.note != null && typeof data.note !== "string") throw new Error("Проверьте поле note");
 	if (original.forms && !sameShape(data.arrow, original.arrow)) throw new Error("Проверьте стрелки между формами.");
-	validateReferences(blocks(data));
+	validateReferences(blocks(data), keys);
 	blocks(data).forEach((block, i) => {
 		if (!blocks(original).some(t => sameShape(block, t))) throw new Error("Неизвестная схема в блоке " + (i + 1));
 	});

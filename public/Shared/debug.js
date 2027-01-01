@@ -38,7 +38,7 @@
 	const $ = id => root.getElementById(id);
 	$("dock-style").onload = () => { host.style.display = ""; };
 	const modes = root.querySelectorAll("[data-mode]");
-	const titles = new Map();
+	const titles = new WeakMap();
 	const storageKey = "devtools.preview";
 	let mode = "normal", inspection = 0, settings = {};
 	$("live-row").hidden = !live;
@@ -56,15 +56,13 @@
 		return Array.from(row.attributes).find(a => a.name.startsWith("db-"));
 	}
 
-	function showKeys(enabled) {
-		if (!enabled) {
-			for (const [row, value] of titles) {
-				if (row.title === value) row.removeAttribute("title");
+	function showKeys(enabled, rows = document.querySelectorAll(selector)) {
+		for (const row of rows) {
+			if (!enabled) {
+				if (titles.has(row) && row.title === titles.get(row)) row.removeAttribute("title");
+				titles.delete(row);
+				continue;
 			}
-			titles.clear();
-			return;
-		}
-		for (const row of document.querySelectorAll(selector)) {
 			if (row.title) continue;
 			const attr = skillAttribute(row);
 			if (attr) {
@@ -160,8 +158,14 @@
 	const cards = job && document.querySelector("[data-skill-cards]");
 	if (cards) {
 		// Ядро создаёт карточки при первом открытии режима.
-		new MutationObserver(() => {
-			if (settings.keys) showKeys(true);
+		new MutationObserver(records => {
+			for (const record of records) {
+				for (const node of record.addedNodes) {
+					if (node.nodeType !== 1) continue;
+					if (node.matches("article")) showKeys(settings.keys, [node]);
+					else showKeys(settings.keys, node.querySelectorAll("article"));
+				}
+			}
 		}).observe(cards, {childList: true, subtree: true});
 	}
 	document.body.append(host);

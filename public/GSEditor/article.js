@@ -24,6 +24,18 @@ const GSArticle = (() => {
 		error("Контейнер gs_wrapper не закрыт");
 	}
 
+	// Один набор правил для конструктора, импорта и записи статьи.
+	function validUrl(field, value) {
+		if (typeof value !== "string" || /[\x00-\x1f\\"<>]/.test(value)) return false;
+		if (field === "href" && /^#[\w-]*$/.test(value)) return true;
+		if (value.startsWith("/Assets/images/")) {
+			return new URL(value, "https://local.invalid").pathname.startsWith("/Assets/images/");
+		}
+		if (!/^https:\/\/[a-z0-9.-]+\//i.test(value)) return false;
+		try { return new URL(value).protocol === "https:"; }
+		catch { return false; }
+	}
+
 	function parse(body) {
 		const blocks = [], stack = [], fields = [], ids = [];
 		const tokens = /<!--[\s\S]*?-->|<\/?[\w-]+\b[^<>]*>|[^<]+/gy;
@@ -60,7 +72,7 @@ const GSArticle = (() => {
 				offset = parts.lastIndex;
 				attrs[name] = value;
 				if (name === "id") ids.push(value);
-				if (["href", "src"].includes(name) && !/^(?:https:\/\/[a-z0-9.-]+\/|\/Assets\/images\/|#[\w-]*$)/i.test(value)) {
+				if (["href", "src"].includes(name) && !validUrl(name, value)) {
 					error("Используйте HTTPS, путь /Assets/images/ или якорь");
 				}
 				if (["href", "src", "alt", "title"].includes(name)) {
@@ -82,16 +94,18 @@ const GSArticle = (() => {
 		const before = parse(article.body);
 		const after = parse(body);
 		if (!after.blocks.length) error("Нельзя сохранить пустую статью");
-		for (const id of before.ids) {
-			if (!after.ids.includes(id)) error("Сохраните якорь #" + id);
-		}
-		for (const id of new Set(after.ids)) {
-			const count = ids => ids.filter(value => value === id).length;
-			if (count(after.ids) > Math.max(1, count(before.ids))) error("Повторяется id " + id);
-		}
+		// В старых статьях один якорь может повторяться в разных вкладках.
+		const counts = ids => {
+			const result = new Map();
+			for (const id of ids) result.set(id, (result.get(id) || 0) + 1);
+			return result;
+		};
+		const old = counts(before.ids), next = counts(after.ids);
+		for (const id of old.keys()) if (!next.has(id)) error("Сохраните якорь #" + id);
+		for (const [id, n] of next) if (n > (old.get(id) || 1)) error("Повторяется id " + id);
 		if (article.body.includes("\r\n")) body = body.replace(/\r?\n/g, "\r\n");
 		return article.head + body + article.tail;
 	}
-	return {split, parse, replace};
+	return {split, parse, replace, validUrl};
 })();
 if (typeof module !== "undefined") module.exports = GSArticle;

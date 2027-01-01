@@ -3,8 +3,9 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
-const {replaceFile} = require("./backups");
-const {roles, peaceful, details, editPage, newPage} = require("./job-pages");
+const {replaceFile, writeNewFile} = require("./backups");
+const {roles, peaceful, details, editPage, newPage, newActions} = require("./job-pages");
+const SkillData = require("../public/SkillEditor/model");
 const registry = "Assets/js/core.js";
 const navigation = "DB/Menu/Menu.json";
 const digest = value => crypto.createHash("sha256").update(value).digest("hex");
@@ -35,7 +36,7 @@ function read(root, name, optional = false) {
 	return fs.readFileSync(file, "utf8");
 }
 
-function catalog(root) {
+function catalog(root, onlyCode) {
 	const core = read(root, registry), menu = read(root, navigation);
 	const parsed = JSON.parse(menu.replace(/^\uFEFF/, ""));
 	const groups = [...parsed.MenuDoWDoM, ...parsed.MenuDoHDoL];
@@ -44,6 +45,7 @@ function catalog(root) {
 	if (!registryBlock) fail("В core.js не найден JOBS");
 	for (const match of registryBlock.matchAll(rowPattern)) {
 		const [, code, object] = match;
+		if (onlyCode && code !== onlyCode) continue;
 		const info = JSON.parse(object.replace(/([{,] )?(\w+): /g, '$1"$2": '));
 		if (!Object.hasOwn(roles, info.role) || !/^[a-z0-9]+$/i.test(info.name) || records.has(code)) fail("Проверьте запись core.js для " + code);
 		const group = groups.find(g => g.name === roles[info.role]);
@@ -57,6 +59,8 @@ function catalog(root) {
 		records.set(code, {job, info, page, raw: object});
 		jobs.push(job);
 	}
+	// Сверке нужна одна страница. Версию для записи выдаём только после полной проверки каталога.
+	if (onlyCode) return {jobs, core};
 	if (!records.has("PLD") || jobs.length !== groups.flatMap(g => g.jobs).length) fail("core.js и меню профессий не совпадают");
 	return {jobs, records, core, registryBlock, menu, groups, version: digest(JSON.stringify(inputs))};
 }
@@ -175,7 +179,18 @@ function plan(root, input) {
 			if (!map.includes("</urlset>") || map.includes("/Page/" + code + "<")) fail("Проверьте sitemap.xml");
 			put("sitemap.xml", map.replace("</urlset>", "\t<url>\n\t  <loc>https://ff14jobguide.ru/Page/" + code + "</loc>\n\t  <priority>0.64</priority>\n\t</url>\n</urlset>"));
 		}
-	} else put(key(code), editPage(record.page, old, job));
+	} else {
+		put(key(code), editPage(record.page, old, job));
+		if (!old.pvp && job.pvp) {
+			const source = read(root, old.skills);
+			const rows = JSON.parse(source.replace(/^\uFEFF/, ""));
+			if (!Object.keys(rows).some(key => /^PVP Skill \d+$/.test(key))) {
+				Object.assign(rows, newActions(job, illustration, true, 1));
+				put(old.skills, SkillData.serialize(rows, source));
+				warnings.push("В базе нет умений PvP. Будет добавлена первая строка PvP для заполнения в редакторе.");
+			}
+		}
+	}
 	if (!old || job.label !== old.label) {
 		const group = state.groups.find(g => g.name === roles[role]);
 		const guide = peaceful(role) ? "CraftingGatheringGuide.html" : "JobGuide.html";
@@ -206,7 +221,7 @@ function commit(root, backups, changes, reason = "jobs") {
 		for (const item of changes) {
 			const file = resolve(root, item.name);
 			if (read(root, item.name, true) !== item.before) fail("Изменился " + item.name, 409);
-			if (item.before === null) fs.writeFileSync(file, item.after, {flag: "wx", flush: true});
+			if (item.before === null) writeNewFile(file, item.after);
 			else replaceFile(file, item.after);
 			written.push(item);
 		}

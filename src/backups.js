@@ -40,9 +40,25 @@ function listFiles(root, prefix = "") {
 	return names;
 }
 
+// Удаляем незавершённую запись только после успешного эксклюзивного открытия.
+function writeNewFile(file, bytes) {
+	const fd = fs.openSync(file, "wx");
+	try {
+		try {
+			fs.writeFileSync(fd, bytes);
+			fs.fsyncSync(fd);
+		} finally {
+			fs.closeSync(fd);
+		}
+	} catch (error) {
+		fs.unlinkSync(file);
+		throw error;
+	}
+}
+
 function replaceFile(file, bytes) {
 	const tmp = file + "." + crypto.randomUUID() + ".tmp";
-	fs.writeFileSync(tmp, bytes, {flag: "wx", flush: true});
+	writeNewFile(tmp, bytes);
 	try {
 		fs.renameSync(tmp, file);
 	} finally {
@@ -81,15 +97,25 @@ function createBackups(website, storage, searchOnly = false) {
 		const id = date + "-" + crypto.randomBytes(8).toString("hex");
 		const dir = path.join(folder(), id);
 		fs.mkdirSync(dir);
-		const files = inputs.map(({name, bytes, hash}) => {
-			// Имена на диске не зависят от путей, переданных браузером.
-			const dest = path.join(dir, hash);
-			if (!fs.existsSync(dest)) fs.writeFileSync(dest, bytes, {flag: "wx", flush: true});
-			return {name, hash, size: bytes.length};
-		});
-		const entry = {id, date, reason, note: note.trim(), files};
-		replaceFile(path.join(dir, "manifest.json"), JSON.stringify(entry, null, 2));
-		return entry;
+		const written = new Set();
+		try {
+			const files = inputs.map(({name, bytes, hash}) => {
+				const dest = path.join(dir, hash);
+				if (!written.has(dest)) {
+					writeNewFile(dest, bytes);
+					written.add(dest);
+				}
+				return {name, hash, size: bytes.length};
+			});
+			const entry = {id, date, reason, note: note.trim(), files};
+			writeNewFile(path.join(dir, "manifest.json"), JSON.stringify(entry, null, 2));
+			return entry;
+		} catch (error) {
+			// Убираем только файлы, созданные этой попыткой резервного копирования.
+			for (const file of written) fs.unlinkSync(file);
+			fs.rmdirSync(dir);
+			throw error;
+		}
 	}
 
 	function manifest(id) {
@@ -102,6 +128,7 @@ function createBackups(website, storage, searchOnly = false) {
 			entry.files.some(file => typeof file?.name !== "string" || (!permitted(file.name) && (searchOnly || file.name !== "Assets/js/Core/CoreJob.js")) ||
 				typeof file.hash !== "string" || !/^[a-f0-9]{64}$/.test(file.hash) ||
 				!Number.isSafeInteger(file.size) || file.size < 0)) fail(409, "Повреждена запись истории");
+		if (new Set(entry.files.map(file => file.name)).size !== entry.files.length) fail(409, "Повторяются файлы в записи истории");
 		return entry;
 	}
 
@@ -144,7 +171,7 @@ function createBackups(website, storage, searchOnly = false) {
 		const item = manifest(id)?.files.find(f => f.name === name);
 		if (!item || typeof item.hash !== "string" || !/^[a-f0-9]{64}$/.test(item.hash)) fail(404, "Нет такого файла в копии");
 		const saved = read(path.join(directory(folder(), id), item.hash));
-		if (!saved || digest(saved) !== item.hash) fail(409, "Копия повреждена. Восстановление отменено.");
+		if (!saved || saved.length !== item.size || digest(saved) !== item.hash) fail(409, "Копия повреждена. Восстановление отменено.");
 		const current = source(name);
 		return {saved, current, identical: current.hash === item.hash,
 			token: digest(JSON.stringify([id, name, item.hash, current.hash]))};
@@ -186,7 +213,7 @@ function createBackups(website, storage, searchOnly = false) {
 					if (undo.files[0].hash !== current.hash || source(name).hash !== current.hash) fail(409, "Файл изменился во время восстановления");
 					replaceFile(current.file, saved);
 				} else {
-					fs.writeFileSync(current.file, saved, {flag: "wx", flush: true});
+					writeNewFile(current.file, saved);
 				}
 				result = {name};
 			} else fail(404, "Неизвестная операция");
@@ -198,4 +225,4 @@ function createBackups(website, storage, searchOnly = false) {
 	return {handle, snapshot};
 }
 
-module.exports = {createBackups, replaceFile, directory, read};
+module.exports = {createBackups, replaceFile, writeNewFile, directory, read};

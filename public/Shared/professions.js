@@ -21,9 +21,13 @@ function publicIconUrl(icon) {
 function previewPalette(code) {
 	const desk = document.querySelector("body > .desk");
 	const role = JOBS[code]?.role;
+	desk.classList.toggle("job_tank", role === "Tank" || code === "BLU");
 	desk.classList.toggle("job_healer", role === "Healer");
 	desk.classList.toggle("job_bst_color", code === "BST");
-	desk.classList.toggle("job_dps", role?.endsWith("DPS") || code === "BLU");
+	desk.classList.toggle("job_dps", Boolean(role?.endsWith("DPS")));
+	desk.classList.toggle("job-limited", role === "LimitedJob");
+	desk.classList.toggle("job_craft", role === "Craft");
+	desk.classList.toggle("job_gathering", role === "Gathering");
 	desk.classList.toggle("job-trade", role === "Craft" || role === "Gathering");
 }
 

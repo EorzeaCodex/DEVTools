@@ -27,7 +27,9 @@
 		// Не сбрасываем запрос и не запускаем цепочку перезагрузок при старте.
 		const popup = document.getElementById("searchPopup");
 		const search = document.getElementById("search");
-		const searching = (popup && popup.style.display !== "none") || (search?.classList.contains("search-input") && search.value);
+		const panel = document.getElementById("guide-search-panel");
+		const dialogOpen = popup && (popup.open ?? popup.style.display !== "none");
+		const searching = dialogOpen || (panel && !panel.hidden) || (search?.classList.contains("search-input") && search.value);
 		if (manual || (!loading && !recentReload && !searching)) {
 			reloading = true;
 			location.reload();

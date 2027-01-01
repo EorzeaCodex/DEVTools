@@ -11,6 +11,7 @@
 		<link rel="stylesheet" href="../Shared/style.css" />
 		<link rel="stylesheet" href="editor.css" />
 		<script defer src="../Shared/navigation.js"></script>
+		<script defer src="article.js"></script>
 		<script defer src="templates.js"></script>
 		<script defer src="editor.js"></script>
 	</head>
@@ -24,7 +25,7 @@
 					</div>
 				</div>
 				<div class="page-actions">
-					<button class="primary" data-icon="download" onclick="showExport()">Экспорт HTML</button>
+					<button class="primary" data-icon="download" id="show-export">Экспорт HTML</button>
 				</div>
 			</header>
 			<div class="studio">
@@ -44,7 +45,7 @@
 			<div class="code-modal-content">
 				<div class="modal-header">
 					<strong class="modal-title">HTML</strong>
-					<div class="actions"><button id="copy-html" class="primary">Копировать HTML</button><button onclick="closeExport()">Закрыть</button></div>
+					<div class="actions"><button id="copy-html" class="primary">Копировать HTML</button><button id="close-export">Закрыть</button></div>
 				</div>
 				<textarea id="export-code" readonly spellcheck="false"></textarea>
 			</div>

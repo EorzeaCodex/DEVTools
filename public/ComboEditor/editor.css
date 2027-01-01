@@ -29,6 +29,16 @@ input[type=checkbox] { accent-color: var(--accent); }
 .drop { outline: 2px dashed var(--accent); outline-offset: -2px; }
 [draggable=true] { cursor: grab; }
 #preview .combo-step { pointer-events: none; }
+#preview .combo-step:empty::before {
+	content: "?";
+	display: grid;
+	place-items: center;
+	width: 44px;
+	height: 44px;
+	border: 1px dashed var(--muted);
+	border-radius: 6px;
+	color: var(--muted);
+}
 #json { margin-top: 14px; min-height: 410px; font: 13px/1.6 Consolas, monospace; }
 dialog { box-sizing: border-box; width: min(680px, 86vw); margin: auto; color: inherit; max-height: 85vh; }
 dialog::backdrop { background: #050912c9; }

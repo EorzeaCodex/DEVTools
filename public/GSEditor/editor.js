@@ -2,6 +2,13 @@ const canvas = document.getElementById("editor-canvas");
 let activeBlock = null;
 let copiedHTML = "";
 
+document.getElementById("show-export").onclick = showExport;
+document.getElementById("close-export").onclick = closeExport;
+canvas.ondrop = event => event.preventDefault();
+canvas.addEventListener("click", event => {
+	if (event.target.closest("a")) event.preventDefault();
+}, true);
+
 const menuItems = menuGroups.flatMap((g) => g.items);
 
 const sidebar = document.getElementById("sidebar-btns");
@@ -24,31 +31,61 @@ function addBlock(type, target = canvas) {
 	wrapper.className = "block-wrapper";
 	wrapper.dataset.type = type;
 
-	let toolbarHTML = `
-            <div class="floating-toolbar">
-                <button class="ft-btn" onclick="move(event, this, -1)">↑</button>
-                <button class="ft-btn" onclick="move(event, this, 1)">↓</button>
+	const toolbar = document.createElement("div");
+	toolbar.className = "floating-toolbar";
+	toolbar.onclick = event => event.stopPropagation();
+	function button(label, action, css = "", parent = toolbar) {
+		const item = document.createElement("button");
+		item.type = "button";
+		item.className = "ft-btn " + css;
+		item.textContent = label;
+		item.onclick = action;
+		parent.append(item);
+		return item;
+	}
+	button("↑", e => move(e, toolbar, -1));
+	button("↓", e => move(e, toolbar, 1));
+	const label = document.createElement("label");
+	label.className = "ft-btn ft-check";
+	const check = document.createElement("input");
+	check.type = "checkbox";
+	check.onchange = () => toggleMahjong(check);
+	label.append(check, " mahjong");
+	toolbar.append(label);
+	for (const [title, format] of [["Красный", formatRed], ["Ссылка", formatLink], ["↵ Перенос", insertBrAtCursor]]) {
+		const item = button(title, () => {
+			const selection = window.getSelection();
+			if (!selection.rangeCount) return;
+			const node = selection.getRangeAt(0).commonAncestorContainer;
+			const element = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+			if (element.isContentEditable && element.closest(".block-wrapper") === wrapper) format();
+		}, "primary");
+		item.onmousedown = e => e.preventDefault();
+	}
+	if (type === "group" || type === "ground_mahjong") {
+		const toggle = button("+ Добавить", e => toggleNest(e, toggle), "primary");
+		const menu = document.createElement("div");
+		menu.className = "nested-menu";
+		for (const item of menuItems) button(item.n, e => addNested(e, item.id), "", menu);
+		toolbar.append(menu);
+	}
+	if (type === "table" || type === "icon_table") button("+ Строка", addTr, "primary");
+	if (type === "guide_list" || type === "rule_list") button("+ Пункт", addLi, "primary");
+	button("✕", e => del(e, toolbar), "del").setAttribute("aria-label", "Удалить блок");
 
-                <label class="ft-btn ft-check" onclick="event.stopPropagation()">
-                    <input type="checkbox" onchange="toggleMahjong(this)" /> mahjong
-                </label>
-
-                <button class="ft-btn primary" onmousedown="event.preventDefault(); formatRed()">Красный</button>
-                <button class="ft-btn primary" onmousedown="event.preventDefault(); formatLink()">Ссылка</button>
-                <button class="ft-btn" onmousedown="event.preventDefault(); insertBrAtCursor()">↵ Перенос</button>
-                ${type === "group" || type === "ground_mahjong" ? `<div class="nest"><button class="ft-btn primary" onclick="toggleNest(event, this)">+ Добавить</button><div class="nested-menu">${menuItems.map((m) => `<button onclick="addNested(event,'${m.id}')">${m.n}</button>`).join("")}</div></div>` : ""}
-                ${type === "table" || type === "icon_table" ? `<button class="ft-btn primary" onclick="addTr(event)">+ Строка</button>` : ""}
-                ${type === "guide_list" || type === "rule_list" ? `<button class="ft-btn primary" onclick="addLi(event)">+ Пункт</button>` : ""}
-                <button class="ft-btn del" aria-label="Удалить блок" onclick="del(event, this)">✕</button>
-            </div>`;
-
-	wrapper.innerHTML = toolbarHTML + `<div class="block-content">${templates[type]}</div>`;
-
+	const content = document.createElement("div");
+	content.className = "block-content";
+	content.innerHTML = templates[type];
+	wrapper.append(toolbar, content);
 	if (type === "img") {
-		const eb = document.createElement("div");
-		eb.className = "img-edit-box";
-		eb.innerHTML = `<input type="text" placeholder="URL картинки..." oninput="updImg(this)">`;
-		wrapper.appendChild(eb);
+		const box = document.createElement("div");
+		box.className = "img-edit-box";
+		const input = document.createElement("input");
+		input.placeholder = "URL картинки…";
+		input.value = content.querySelector("img").getAttribute("src");
+		input.oninput = () => updImg(input);
+		box.append(input);
+		wrapper.append(box);
 	}
 
 	wrapper.onclick = (e) => {
@@ -89,11 +126,15 @@ function setActive(el) {
 }
 
 function makeEdit(cont) {
-	cont.querySelectorAll("h2, h3, h4, h5, p, td, th, li, a").forEach((el) => {
+	const selector = "h2, h3, h4, h5, p, td, th, li, a";
+	const fields = [...cont.querySelectorAll(selector)];
+	if (cont.matches(selector)) fields.push(cont);
+	fields.forEach((el) => {
 		el.contentEditable = true;
 		el.onkeydown = (e) => {
 			if (e.key === "Enter") {
 				e.preventDefault();
+				e.stopPropagation();
 				insertBrAtCursor();
 			}
 		};
@@ -102,15 +143,22 @@ function makeEdit(cont) {
 			e.preventDefault();
 			let text = e.clipboardData.getData("text/plain");
 			text = text.replace(/\r?\n/g, " ").replace(/\s\s+/g, " ");
-			text = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-			document.execCommand("insertHTML", false, text);
+			e.stopPropagation();
+			document.execCommand("insertText", false, text);
 		};
 	});
 
 	cont.querySelectorAll("img").forEach((img) => {
 		img.onclick = () => {
 			const url = prompt("URL картинки:", img.getAttribute("src") || "");
-			if (url) img.src = url;
+			if (!url) return;
+			if (!GSArticle.validUrl("src", url)) return alert("Укажите URL картинки по HTTPS или путь /Assets/images/…");
+			img.src = url;
+			const input = img.closest(".block-wrapper").querySelector(":scope > .img-edit-box input");
+			if (input) {
+				input.value = url;
+				input.setCustomValidity("");
+			}
 		};
 	});
 }
@@ -144,6 +192,7 @@ function formatLink() {
 	if (s.isCollapsed) return;
 	const url = prompt("URL ссылки:", "https://");
 	if (!url) return;
+	if (!GSArticle.validUrl("href", url)) return alert("Укажите HTTPS-ссылку или якорь.");
 	const r = s.getRangeAt(0);
 	const a = document.createElement("a");
 	a.className = "gs_link";
@@ -208,7 +257,9 @@ function del(e, b) {
 
 function updImg(i) {
 	const img = i.closest(".block-wrapper").querySelector("img");
-	if (img) img.src = i.value;
+	const valid = GSArticle.validUrl("src", i.value);
+	i.setCustomValidity(valid ? "" : "Укажите URL картинки по HTTPS или путь /Assets/images/…");
+	if (valid) img.src = i.value;
 }
 
 function getCleanHTML(container) {
@@ -237,8 +288,7 @@ function getCleanHTML(container) {
 				html += `<div class="${baseClass} ${extraClasses}">\n${innerHTML}</div>\n`;
 			}
 		} else {
-			const temp = document.createElement("div");
-			temp.innerHTML = contentBox.innerHTML;
+			const temp = contentBox.cloneNode(true);
 			temp.querySelectorAll("[contenteditable]").forEach((el) => el.removeAttribute("contenteditable"));
 			html += temp.innerHTML + "\n";
 		}
@@ -247,7 +297,15 @@ function getCleanHTML(container) {
 }
 
 function showExport() {
+	const invalid = canvas.querySelector(".img-edit-box input:invalid");
+	if (invalid) {
+		setActive(invalid.closest(".block-wrapper"));
+		invalid.reportValidity();
+		return;
+	}
 	const finalHTML = getCleanHTML(canvas);
+	try { GSArticle.parse(finalHTML); }
+	catch (error) { alert(error.message); return; }
 	document.getElementById("export-code").value = finalHTML.trim();
 	document.getElementById("copy-html").textContent = "Копировать HTML";
 	document.getElementById("code-modal").showModal();

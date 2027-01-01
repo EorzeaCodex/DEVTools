@@ -11,7 +11,7 @@ const {validateCombo} = require("./public/ComboEditor/validation.js");
 const {searchHandler} = require("./src/global-search");
 const {handleOrder} = require("./src/skill-order");
 const {guideHandler} = require("./src/se-guide");
-const {handleJobs} = require("./src/jobs");
+const {handleJobs, catalog, read} = require("./src/jobs");
 const {listArticles, loadArticle} = require("./src/gold-saucer");
 const GSArticle = require("./public/GSEditor/article");
 const SkillData = require("./public/SkillEditor/model");
@@ -44,7 +44,7 @@ function resolveFile(root, parts) {
 	return file;
 }
 
-async function saveDatabase(req, file, backups, url, kind) {
+async function saveDatabase(req, file, backups, url, kind, website) {
 	const chunks = [];
 	let size = 0;
 	for await (const chunk of req) {
@@ -67,17 +67,25 @@ async function saveDatabase(req, file, backups, url, kind) {
 		} else {
 			const original = JSON.parse(source);
 			if (kind === "skills") {
-				SkillData.validate(data, original);
+				SkillData.validate(data, original, path.basename(file));
 				SkillData.checkNumbers(data);
 				const rows = Object.fromEntries(Object.keys(original).map(key => [key, data[key]]));
 				json = SkillData.serialize(rows, text);
 			} else {
-				validateCombo(data, original);
+				// После перестановки умений тот же ключ может указывать на другой шаг.
+				const job = catalog(website).jobs.find(job => job.combo && url === "/DB/Combo/" + job.slug + ".json");
+				if (!job) fail(422, "Комбо не подключено к профессии.");
+				const skills = read(website, job.skills);
+				if (req.headers["x-skills-version"] !== version(skills)) {
+					fail(412, "База умений изменилась. Скачайте черновик и обновите редактор.");
+				}
+				const db = JSON.parse(skills.replace(/^\uFEFF/, ""));
+				validateCombo(data, original, new Set(Object.keys(db).filter(key => SkillData.isSkill(db[key]))));
 				if (text.startsWith("\uFEFF")) json = "\uFEFF" + json;
 			}
 		}
 	} catch (error) {
-		fail(422, error instanceof SyntaxError ? "Некорректный JSON" : error.message);
+		fail(error.status || 422, error instanceof SyntaxError ? "Некорректный JSON" : error.message);
 	}
 	// Синхронный участок исключает чередование двух сохранений внутри процесса.
 	if (!current.equals(Buffer.from(json))) {
@@ -166,6 +174,7 @@ function createServer(options, backupBase = __dirname) {
 		res.setHeader("X-Content-Type-Options", "nosniff");
 		res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
 		res.setHeader("X-Frame-Options", "DENY");
+		res.setHeader("Referrer-Policy", "same-origin");
 		try {
 			const port = req.socket.localPort;
 			const host = req.headers.host;
@@ -175,6 +184,12 @@ function createServer(options, backupBase = __dirname) {
 				url = decodeURIComponent(req.url.split("?")[0]);
 			} catch {
 				fail(400, "Недопустимый адрес");
+			}
+			// Закрываем и чтение служебных данных со сторонних страниц. Запись проверяется ещё и в обработчиках.
+			if (url.startsWith("/__dev/") || req.method === "PUT") {
+				const {origin, "sec-fetch-site": site} = req.headers;
+				if ((origin !== undefined && origin !== "http://" + host) ||
+					(site !== undefined && site !== "same-origin" && site !== "none")) fail(403, "Недопустимый источник");
 			}
 			if (reload && url === "/__dev/changes" && req.method === "GET") return reload.changes(req, res);
 			if (url === "/__dev/search") return search(req, res);
@@ -225,7 +240,7 @@ function createServer(options, backupBase = __dirname) {
 			if (parts[0] === "DEVTools") {
 				root = tools;
 				parts.shift();
-			} else if (parts[0] === "CDN" && cdn && parts[1] === "data") {
+			} else if (cdn && /^\/CDN\/data\/(?:(?:GlobalSearch|UpdateFlags)\.json|icons\/[\w-]+\.png)$/i.test(url)) {
 				root = cdn;
 				parts.shift();
 			} else if (!previewFile.test(url) && !/^\/(Assets\/(js|css|images)\/|DB\/|GoldSaucer\/[\w-]+\.html$|Page\/|[\w-]+\.html$|manifest\.json$)/.test(url)) {
@@ -235,10 +250,13 @@ function createServer(options, backupBase = __dirname) {
 			if (!type) fail(404, "Файл не найден");
 			const file = resolveFile(root, parts);
 			if (write) {
-				const tag = await saveDatabase(req, file, backups, url, kind);
+				const tag = await saveDatabase(req, file, backups, url, kind, website);
 				return res.writeHead(204, {ETag: tag}).end();
 			}
 			res.setHeader("Content-Type", type);
+			if (root === tools && type === types[".html"]) {
+				res.setHeader("Content-Security-Policy", "script-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'");
+			}
 			if (req.method === "HEAD" && !kind) return res.end();
 			if (/\.(html|css|js|json)$/i.test(url)) {
 				const data = await fs.promises.readFile(file);
@@ -257,7 +275,7 @@ function createServer(options, backupBase = __dirname) {
 				}
 				// Открываем редакторам функции отображения только в локальном ответе.
 				if (req.url === "/Assets/js/core.js?devtools") {
-					return res.end(data.toString("utf8") + "\nglobalThis.SiteCore = {loadJSON, groupSkills, card, renderCombos, skillIcon};\n");
+					return res.end(data.toString("utf8") + "\nglobalThis.SiteCore = {loadJSON, groupSkills, card, renderCombos, skillIcon, loadUpdateFlags, skillStatus, markSkill};\n");
 				}
 				if (cdn && url === "/Assets/js/config.js") {
 					return res.end(data.toString("utf8") + '\nCONFIG.SITE.PUBLIC_CDN = CONFIG.SITE.CDN;\nCONFIG.SITE.CDN = "/CDN";\n');

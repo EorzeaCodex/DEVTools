@@ -28,6 +28,60 @@ const SkillData = (() => {
 		return Object.fromEntries(Object.entries(skill).map(([field, value]) => [field, object(value) ? value[code] : value]));
 	}
 
+	// В общей базе MIN/BTN ещё встречаются названия и иконки одной профессии для обеих.
+	const gatheringNames = {
+		BTN: new Map([
+			["Mountaineer's Gift I", "Pioneer's Gift I"],
+			["Brazen Prospector", "Brazen Woodsman"],
+			["Meticulous Prospector", "Meticulous Woodsman"],
+		]),
+		MIN: new Map([
+			["Brazen Woodsman", "Brazen Prospector"],
+			["Meticulous Woodsman", "Meticulous Prospector"],
+		]),
+	};
+	const gatheringFolder = "/Assets/images/DoHDoL/SkillJob/Gathering/";
+	const botanistIcons = new Map([
+		// Sneak, Gift I, The Twelve's Bounty и три ранга Enhanced Twelve's Bounty.
+		["857ec6bb92c1ba7fbd2f9e4ed9488da157549645", "3214e41ea878c3a323f44365dd82d7fabf054ee4"],
+		["17b81385fde3996f5dceec7f69eb6ed921724987", "e7de52995784d0ed4e970d9be795faf5c3eee03a"],
+		["bb72a73a8e85e73c677498bc89a2067a12369ee0", "adcd601ab122ddbda4cd52930a3ebf7c8d6cd3db"],
+		["5b97ef539c4e2ef7afb85e0eac9357bd3573e402", "c4e0a376d7815ddcc55c247ffff1432e5c9688bc"],
+		["14602e003f3c1e2bbe86ab7f9b52c36724987b1b", "2829e0a1c9ece58298484521c02318d5ea47824b"],
+		["d6918b648c805c0f0dea6ab00ba5a708fc52d017", "69f2d65c7a525922944f634e39947f1d4888b293"],
+	].map(([from, to]) => [gatheringFolder + from + ".png", gatheringFolder + to + ".png"]));
+
+	// В списке и карточке индивидуальные поля и ручные правки имеют приоритет.
+	function previewForJob(skill, code, original) {
+		if (!original || (code !== "MIN" && code !== "BTN")) return skill;
+		const shown = {...skill};
+		const names = gatheringNames[code];
+		if (skill.name === original.name && names.has(skill.name)) shown.name = names.get(skill.name);
+		if (code === "BTN" && skill.skill_icon === original.skill_icon && botanistIcons.has(skill.skill_icon)) {
+			shown.skill_icon = botanistIcons.get(skill.skill_icon);
+		}
+		const content = object(original.content) ? original.content[code] : original.content;
+		if (code === "BTN" && typeof content === "string" && skill.content === content) {
+			shown.content = content.replace(/\b(?:Mountaineer's Gift I|Brazen Prospector|Meticulous Prospector)\b/g, name => names.get(name) ?? name);
+		}
+		return shown;
+	}
+
+	// Для меток списка сопоставляем показанное имя. Отметки проверки привязаны к исходному тексту.
+	function guideForJob(row, code, original) {
+		const local = forJob(row, code);
+		const shown = previewForJob(local, code, original);
+		if (shown === local) return local;
+		return {...local, name: shown.name, skill_icon: shown.skill_icon, sourceName: local.name};
+	}
+
+	// У MIN и BTN даже общее прежде название может различаться после патча.
+	function jobNameValue(previous, code, name) {
+		if (object(previous)) return {...previous, [code]: name};
+		if (previous === name || (code !== "MIN" && code !== "BTN")) return name;
+		return {MIN: previous, BTN: previous, [code]: name};
+	}
+
 	function check(field, value) {
 		if (typeof value !== "string" || value.length > 24000 || /[\x00-\x1f]/.test(value)) return "Недопустимое значение";
 		if (!value.trim()) return field === "eorzeadb" && !value ? "" : "Заполните поле";
@@ -47,7 +101,7 @@ const SkillData = (() => {
 		return "";
 	}
 
-	function validate(data, original) {
+	function validate(data, original, file) {
 		function sameKeys(next, prev) {
 			if (!object(next) || Object.keys(next).length !== Object.keys(prev).length ||
 				Object.keys(prev).some(k => !Object.hasOwn(next, k))) throw Error("Изменена структура базы умений");
@@ -69,7 +123,11 @@ const SkillData = (() => {
 					const error = check(field, text);
 					if (error) throw Error(key + " · " + labels[field] + " — " + error);
 				};
-				if (object(old)) {
+				if (field === "name" && file === "Gathering.json" && typeof old === "string" && object(value)) {
+					sameKeys(value, {MIN: old, BTN: old});
+					verify(value.MIN);
+					verify(value.BTN);
+				} else if (object(old)) {
 					sameKeys(value, old);
 					for (const code of Object.keys(old)) if (value[code] !== old[code]) verify(value[code]);
 				} else verify(value);
@@ -95,7 +153,7 @@ const SkillData = (() => {
 		return bom + JSON.stringify(data, null, indent).replaceAll("\n", eol) + (source.endsWith("\n") ? eol : "");
 	}
 
-	return {labels, radii, supportsMP, setMP, isSkill, forJob, check, validate, checkNumbers, serialize};
+	return {labels, radii, supportsMP, setMP, isSkill, forJob, previewForJob, guideForJob, jobNameValue, check, validate, checkNumbers, serialize};
 })();
 
 if (typeof module !== "undefined") module.exports = SkillData;

@@ -1,5 +1,10 @@
 "use strict";
 
+function guideDate(snapshot) {
+	const time = new Date(snapshot.time);
+	return Number.isFinite(time.getTime()) ? time.toLocaleString("ru-RU") : "Дата неизвестна";
+}
+
 function guideIcon(path) {
 	return /^https:\/\/lds-img\.finalfantasyxiv\.com\/[\w./-]+\.png(?:\?[^#]*)?$/i.test(path) ? path : getIconUrl(path);
 }
@@ -96,12 +101,18 @@ function markCardFields(article, fields) {
 	}
 }
 
-// Внешние данные передаём карточке как текст. Иконки FFXIV EU проверяем отдельно.
-function guideCard(remote, position) {
+// Внешние данные передаём карточке как текст. Иконки FFXIV Lodestone проверяем отдельно.
+function guideCard(remote, position, local) {
 	const {name, classification, cast, recast, range, radius, cost, level, owners, content} = remote;
+	const icons = GuideDiff.ownerIcons(owners, JOBS);
+	if (!icons.job_icon && !icons.job_class_01) {
+		for (const key of ["job_icon", "job_class_01", "job_class_02", "job_class_03"]) {
+			if (local[key]) icons[key] = local[key];
+		}
+	}
 	const skill = {
-		name, classification, cast, recast, range, radius, cost, level, requires: owners,
-		ordinal: String(position).padStart(2, "0"), key: "FFXIV EU",
+		name, classification, cast, recast, range, radius, cost, level, ...icons,
+		ordinal: String(position).padStart(2, "0"), key: "FFXIV Lodestone",
 		radius_img: GuideDiff.shapeCode(remote), content: (content || "").replace(/\r?\n/g, "<br>"),
 	};
 	const article = SiteCore.card(skill, {attribute: "data-source", items: []});
@@ -117,7 +128,8 @@ function guideCard(remote, position) {
 		icon.src = url;
 	}
 	if (classification) article.querySelector(".meta .type").textContent = classification;
-	if (level) article.querySelectorAll(".meta .level")[owners ? 1 : 0].textContent = "Lv. " + level;
+	if (owners && icons.job_icon) article.querySelector(".meta img").title = owners;
+	if (level) article.querySelector(".meta .level").textContent = "Lv. " + level;
 	if (!skill.radius_img && remote.shape) {
 		const term = [...article.querySelectorAll("dt")].find(dt => dt.textContent === "Радиус");
 		term?.nextElementSibling.prepend(guideShape(remote, {iconOnly: true}));
@@ -132,19 +144,23 @@ function renderGuidePreview(container, snapshot, pair, local, article, onReview)
 	const bar = document.createElement("div");
 	bar.className = "se-heading";
 	const title = document.createElement("strong");
-	title.textContent = "FFXIV EU";
+	title.textContent = "FFXIV Lodestone";
 	const date = document.createElement("span");
-	date.textContent = new Date(snapshot.time).toLocaleString("ru-RU");
+	date.textContent = guideDate(snapshot);
 	bar.append(title, date);
 	container.append(bar);
-	if (!pair?.b || pair.kind === "review") {
+	const sourceName = pair?.a?.sourceName;
+	const alias = sourceName && sourceName !== local.name && local.name === pair.b?.name;
+	if (!pair?.b || pair.kind === "review" || alias) {
 		const message = document.createElement("span");
-		message.textContent = !pair ? "Раздел не найден" : pair.kind === "review" ? "Проверь пару в сверке" : "Умение не найдено";
+		if (alias) message.textContent = "В базе «" + sourceName + "»";
+		else if (!pair?.b) message.textContent = pair ? "Умение не найдено" : "Раздел не найден";
+		else message.textContent = "Проверь пару в сверке";
 		bar.append(message);
 		if (!pair?.b) return;
 	}
 	if (pair.review && onReview) bar.append(guideReviewButton(pair, onReview));
-	const other = guideCard(pair.b, pair.to);
+	const other = guideCard(pair.b, pair.to, local);
 	const cards = document.createElement("div");
 	cards.className = "skills";
 	cards.dataset.view = "list";

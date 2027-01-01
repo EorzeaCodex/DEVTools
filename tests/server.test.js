@@ -20,7 +20,11 @@ test("Local DEVTools, site and isolated writes", async t => {
 	const combo = {title: "Test", description: "", sequenceLabel: "", effectLabel: "", combos: [{steps: [{skill: "PVE Skill 01"}]}]};
 	const file = init("DB/Combo/Test.json", JSON.stringify(combo));
 	init("Assets/js/config.js", "const CONFIG={SITE:{}};");
-	const jobFile = init("Page/PLD.html", "<body>PLD</body>");
+	init("Assets/js/core.js", 'const JOBS = {\n\tPLD: {name: "Test", role: "Tank", combo: true},\n};');
+	init("DB/Menu/Menu.json", JSON.stringify({MenuDoWDoM: [{name: "Tank", jobs: [{name: "Test", link: "PLD"}]}], MenuDoHDoL: []}));
+	const skills = init("DB/Skills/Tank/Test.json", JSON.stringify({"PVE Skill 01": {name: "First", skill_icon: "first.png"}}));
+	const page = '<body data-skill-cards><div class="job-story">PLD</div></body>';
+	const jobFile = init("Page/PLD.html", page);
 	init("Redesign/PLD.html", '<body><a href="/Redesign/PLD.html">Paladin</a></body>');
 	init("Redesign/js/PLDCards.js", "export {};");
 	init("Redesign/css/PLDCards.css", ".skills {}");
@@ -55,7 +59,7 @@ test("Local DEVTools, site and isolated writes", async t => {
 	assert.match(job, /<script defer src="\/DEVTools\/Shared\/debug\.js" data-live="false"><\/script>/);
 	assert.equal((await get("/DEVTools/Shared/debug.css")).status, 200);
 	assert.equal((await get("/DEVTools/Shared/debug.js")).status, 200);
-	assert.equal(fs.readFileSync(jobFile, "utf8"), "<body>PLD</body>");
+	assert.equal(fs.readFileSync(jobFile, "utf8"), page);
 	const preview = await get("/Redesign/PLDCards.html?demo=1");
 	assert.equal(preview.status, 200);
 	assert.equal(preview.url, origin + "/Redesign/PLD?demo=1");
@@ -84,8 +88,9 @@ test("Local DEVTools, site and isolated writes", async t => {
 	const url = "/DB/Combo/Test.json";
 	const tag = (await get(url)).headers.get("etag");
 	assert.ok(tag);
+	const skillTag = (await get("/DB/Skills/Tank/Test.json")).headers.get("etag");
 	const put = async (value, extra = {}, target = url) => (await fetch(origin + target, {
-		method: "PUT", headers: {origin, "X-DevTools": "combo", "Content-Type": "application/json", "If-Match": tag, ...extra},
+		method: "PUT", headers: {origin, "X-DevTools": "combo", "Content-Type": "application/json", "If-Match": tag, "X-Skills-Version": skillTag, ...extra},
 		body: JSON.stringify(value),
 	})).status;
 	const next = {...combo, title: "Edited"};
@@ -96,6 +101,11 @@ test("Local DEVTools, site and isolated writes", async t => {
 	assert.equal(await put({...combo, combos: []}), 422);
 	const self = {skill: "PVE Skill 01", alternate: "PVE Skill 01"};
 	assert.equal(await put({...combo, combos: [{steps: [self]}]}), 422);
+	assert.equal(await put({...combo, combos: [{steps: [{skill: "PVE Skill 99"}]}]}), 422);
+	const initial = fs.readFileSync(skills, "utf8");
+	fs.writeFileSync(skills, initial.replace("First", "Second"));
+	assert.equal(await put(next), 412);
+	fs.writeFileSync(skills, initial);
 	assert.deepEqual(JSON.parse(fs.readFileSync(file)), combo);
 	assert.equal(await put(next), 204);
 	const {entries} = await (await get("/__dev/backups")).json();
@@ -915,7 +925,7 @@ test("The editor receives the local rendering functions without altering the sit
 	assert.equal(await (await fetch(url)).text(), original);
 	const preview = await (await fetch(url + "?devtools")).text();
 	assert.ok(preview.startsWith(original));
-	assert.match(preview.slice(original.length), /SiteCore = .*groupSkills.*renderCombos/);
+	assert.match(preview.slice(original.length), /SiteCore = .*groupSkills.*renderCombos.*loadUpdateFlags.*skillStatus.*markSkill/);
 });
 
 test("Replacing a removed skill cannot create a self-reference and preserves JSON BOMs", t => {
@@ -946,6 +956,7 @@ test("Alternate combo keys and shared crafting pages follow the new order", t =>
 		const tag = '"' + require("node:crypto").createHash("sha256").update(source).digest("hex") + '"';
 		return prepareOrder(root, {code, data, order: operation(SkillOrder.keys(data))}, tag);
 	}
+	assert.throws(() => prepare("PLD", keys => keys.filter(k => !/^PVP Skill \d+$/.test(k))), /PvP/);
 	const rdm = prepare("RDM", keys => SkillOrder.move(keys, "PVE Skill 37", 0));
 	assert.match(rdm.files.find(f => f.name.endsWith("Combo/RedMage.json")).after, /"alternate":\s*"PVE Skill 01"/);
 	const craft = prepare("CRP", keys => keys.filter(k => k !== "Action 01"));
@@ -1417,6 +1428,12 @@ test("Live reload does not loop during startup, after reload, or on SSE reset", 
 	await change(true);
 	assert.equal(reloads, 0);
 	assert.ok(elements.has("reload-notice"));
+	// В новом поиске dialog остаётся в DOM и меняет open, а не style.display.
+	const dialog = {open: true, style: {display: ""}};
+	elements.set("searchPopup", dialog);
+	await change();
+	assert.equal(reloads, 0);
+	dialog.open = false;
 	await change();
 	await change();
 	assert.equal(reloads, 1);
@@ -1457,6 +1474,10 @@ test("Live reload keeps the skill search open on PLD, including after an SSE res
 	assert.equal(reloads, 0);
 	assert.equal(elements.get("reload-notice"), notice);
 	popup.style.display = "none";
+	elements.set("guide-search-panel", {hidden: false});
+	await change(["/Page/PLD.html"]);
+	assert.equal(reloads, 0);
+	elements.delete("guide-search-panel");
 	elements.set("search", {value: "Fast", classList: {contains: name => name === "search-input"}});
 	await change(["/Page/PLD.html"]);
 	assert.equal(reloads, 0);
@@ -1604,4 +1625,195 @@ test("Job editing preserves the registry boundaries, guide markup and feature li
 			assert.equal(page.includes('id="' + anchor + '"'), !job[key]);
 		}
 	}
+});
+
+function tradeGuide(label, craft) {
+	const extra = craft ? "anchor__meisteraction" : "anchor_addaction";
+	const sections = ["anchor__onlyaction", extra, "anchor__trait"];
+	return '<html><title>Crafting and Gathering Guide: ' + label + ' | Test</title>' + sections.map((anchor, i) =>
+		'<h3 id="' + anchor + '"></h3><table class="guide-table"><tr><th>Name</th></tr>' +
+		'<tr class="new"><td colspan="9">New</td></tr>' +
+		'<tr id="action__01"><td class="skill"><img src="https://lds-img.finalfantasyxiv.com/d/test.png"><strong>Example</strong></td>' +
+		'<td class="jobclass"><img data-tooltip="' + label + '">Lv. 5</td>' +
+		(i === 2 ? "" : (craft ? "" : '<td class="classification"><p>DoL Ability</p></td><td class="recast">2s</td>') +
+			'<td class="cost">' + (i ? "-" : "50") + '</td>') +
+		'<td class="content">Test 5</td></tr></table>'
+	).join("") + "</html>";
+}
+
+test("Lodestone compares crafting and gathering with separate snapshots and reviews per job", async t => {
+	const root = jobFixture(t);
+	const jobs = manager.catalog(root).jobs.filter(job => ["Craft", "Gathering"].includes(job.role));
+	assert.ok(jobs.length >= 11);
+	let downloads = 0;
+	const handle = guideHandler(root, root, async url => {
+		const job = jobs.find(j => url === "https://eu.finalfantasyxiv.com/crafting_gathering_guide/" + j.slug.toLowerCase() + "/");
+		assert.ok(job, url);
+		downloads++;
+		return tradeGuide(job.label, job.role === "Craft");
+	});
+	const call = async (code, action, review, token) => {
+		let body;
+		const req = {
+			method: token || review ? "POST" : "GET",
+			headers: {host: "localhost", origin: "http://localhost", "x-devtools": "skills", "content-type": "application/json", "if-match": token},
+			async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({checked: true, review})); },
+		};
+		await handle(req, {setHeader() {}, end(text) { body = JSON.parse(text); }}, "/__dev/skills/guide/" + code + action);
+		return body;
+	};
+	for (const {code, role} of jobs) {
+		const craft = role === "Craft";
+		assert.equal((await call(code, "/local")).snapshot, null);
+		const {snapshot, token, local} = await call(code, "/refresh");
+		assert.ok(token);
+		const tables = snapshot.tables;
+		assert.deepEqual(Object.keys(tables), Object.keys(local));
+		assert.equal(tables.Action[0].cost, craft ? "50 CP" : "50 GP");
+		const group = craft ? "Specialist Actions" : "Gatherer Role";
+		const review = {group, name: "Example", level: "5", local: "Тест 4", remote: "Test 5"};
+		await call(code, "/review", review);
+		await call(code, "", null, token);
+		const saved = await call(code, "/local");
+		assert.deepEqual(saved.reviews, [review]);
+		assert.deepEqual(saved.snapshot, snapshot);
+	}
+	assert.equal(downloads, jobs.length);
+	assert.throws(() => parseGuide(tradeGuide("Miner", false), "miner", "Craft"));
+	await assert.rejects(call("BLU", "/refresh"), {status: 422});
+});
+
+test("Gathering comparison resolves shared fields and equivalent costs and categories", () => {
+	const remote = {name: "Example", classification: "DoL Ability", cost: "-", recast: "2s", content: "Test 3"};
+	const local = {name: {MIN: "Example", BTN: "Other"}, classification: "DoL cпособность", cost: "0 GP", recast: "2 сек.",
+		content: {MIN: "Тест 3", BTN: "Тест 4"}, skill_icon: {MIN: "a.png", BTN: "b.png"}};
+	const key = "Action 01";
+	const matches = GuideDiff.indexByKey([key], {[key]: local}, {Action: [remote]}, [], row => SkillData.forJob(row, "MIN"));
+	assert.equal(matches.get(key).kind, "same");
+	assert.deepEqual(matches.get(key).fields, []);
+	assert.deepEqual(GuideDiff.differences({...remote, cost: "50 GP"}, remote), ["cost"]);
+	assert.deepEqual(GuideDiff.differences({...remote, cost: "50 GP"}, {...remote, cost: "50 CP"}), ["cost"]);
+});
+
+test("Gathering preview uses job names and local art without changing the saved row or comparison", () => {
+	const folder = "/Assets/images/DoHDoL/SkillJob/Gathering/";
+	const miner = folder + "17b81385fde3996f5dceec7f69eb6ed921724987.png";
+	const botanist = folder + "e7de52995784d0ed4e970d9be795faf5c3eee03a.png";
+	const original = Object.freeze({name: "Mountaineer's Gift I", skill_icon: miner, level: "15"});
+	const card = Object.freeze({...original, key: "Action 10", ordinal: "10"});
+	const shown = SkillData.previewForJob(card, "BTN", original);
+	assert.deepEqual(shown, {...card, name: "Pioneer's Gift I", skill_icon: botanist});
+	assert.equal(SkillData.forJob(original, "BTN").name, "Mountaineer's Gift I");
+	assert.deepEqual(GuideDiff.differences(card, shown), ["name"]);
+	for (const job of ["MIN", "FSH", "CRP", "BSM", "ARM", "GSM", "LTW", "WVR", "ALC", "CUL", "PLD"]) {
+		assert.deepEqual(SkillData.previewForJob(card, job, original), card);
+	}
+	for (const action of ["Brazen", "Meticulous"]) {
+		const shared = {name: action + " Woodsman", skill_icon: "other.png"};
+		assert.equal(SkillData.previewForJob(shared, "MIN", shared).name, action + " Prospector");
+		assert.deepEqual(SkillData.previewForJob(shared, "BTN", shared), shared);
+	}
+});
+
+test("Gathering preview respects manual edits, drafts and explicit job variants", () => {
+	const original = {name: "Mountaineer's Gift I", skill_icon: "/Assets/images/DoHDoL/SkillJob/Gathering/17b81385fde3996f5dceec7f69eb6ed921724987.png",
+		content: "Mountaineer's Gift I / Brazen Prospector / Meticulous Prospector / Mountaineer's Gift II"};
+	const edited = {...original, name: "Custom I", skill_icon: "new.png", content: "Brazen Prospector 10%"};
+	assert.deepEqual(SkillData.previewForJob(edited, "BTN", original), edited);
+	assert.deepEqual(SkillData.previewForJob(original, "BTN", undefined), original);
+	const variants = {name: {BTN: original.name}, skill_icon: {BTN: original.skill_icon}};
+	const personal = SkillData.forJob(variants, "BTN");
+	assert.deepEqual(SkillData.previewForJob(personal, "BTN", variants), personal);
+	const trait = {content: {BTN: "Brazen Prospector 40%", MIN: "Brazen Prospector 30%"}};
+	const shown = SkillData.previewForJob(SkillData.forJob(trait, "BTN"), "BTN", trait);
+	assert.equal(shown.content, "Brazen Woodsman 40%");
+	assert.equal(trait.content.BTN, "Brazen Prospector 40%");
+	assert.equal(SkillData.previewForJob(original, "BTN", original).content,
+		"Pioneer's Gift I / Brazen Woodsman / Meticulous Woodsman / Mountaineer's Gift II");
+	assert.equal(SkillData.previewForJob({...original, level: "43"}, "BTN", original).level, "43");
+});
+
+test("Gathering list compares job variants by the original key without hiding actual changes", () => {
+	const key = "Action 05";
+	const shared = {name: "Mountaineer's Gift I", level: "15", cost: "50 GP", content: "Шанс 10%"};
+	const original = {[key]: shared};
+	const remote = {...shared, name: "Pioneer's Gift I", content: "Chance 10%"};
+	const pair = (row, job = "BTN", reference = remote) =>
+		GuideDiff.indexByKey([key], {[key]: row}, {Action: [reference]}, [],
+			(value, k) => SkillData.guideForJob(value, job, original[k])).get(key);
+	const btn = pair(shared);
+	assert.equal(btn.a.name, remote.name);
+	assert.equal(btn.a.sourceName, shared.name);
+	assert.equal(GuideDiff.marker(btn, SkillData.labels), null);
+	assert.equal(GuideDiff.marker(pair(shared, "MIN", shared), SkillData.labels), null);
+	assert.deepEqual(pair({...shared, level: "16"}).fields, ["level"]);
+	assert.deepEqual(pair(shared, "BTN", {...remote, cost: "60 GP"}).fields, ["cost"]);
+	const changed = {...shared, content: "Шанс 20%"};
+	GuideDiff.updateFields(btn, SkillData.guideForJob(changed, "BTN", shared));
+	assert.deepEqual(btn.fields, ["numbers"]);
+	assert.equal(GuideDiff.marker(btn, SkillData.labels).type, "change");
+	assert.equal(pair({...shared, name: "Revised"}).kind, "review");
+	assert.equal(GuideDiff.compare([shared], [remote], false, "Action")[0].kind, "review");
+});
+
+test("Only a shared gathering name can split into MIN and BTN on rename", () => {
+	const source = {name: "Shared", content: "Test", skill_icon: "test.png"};
+	const original = {"Action 01": source};
+	const rename = (name, file = "Gathering.json") => SkillData.validate({"Action 01": {...source, name}}, original, file);
+	const name = SkillData.jobNameValue(source.name, "MIN", "New");
+	assert.deepEqual(name, {MIN: "New", BTN: "Shared"});
+	rename(name);
+	assert.throws(() => rename(name, "Fisher.json"));
+	assert.throws(() => rename({MIN: "New"}));
+	assert.throws(() => rename({...name, BTN: ""}));
+	assert.throws(() => rename({...name, CRP: "invalid"}));
+	assert.equal(SkillData.jobNameValue("Shared", "CRP", "New"), "New");
+	assert.equal(SkillData.jobNameValue("Shared", "MIN", "Shared"), "Shared");
+	assert.deepEqual(SkillData.jobNameValue(name, "BTN", "Other"), {MIN: "New", BTN: "Other"});
+});
+
+test("An isolated gathering rename with different icons needs manual review", () => {
+	const a = {name: "Earlier", level: "15", skill_icon: "one.png", cost: "50 GP", content: "Тест 10%"};
+	const b = {...a, name: "Later", skill_icon: "two.png", content: "Test 10%"};
+	const compare = row => GuideDiff.compare([a], [row], false, "Action");
+	const [pair] = compare(b);
+	assert.equal(pair.kind, "review");
+	assert.equal(pair.suspect, true);
+	assert.equal(compare({...b, level: "16"}).length, 2);
+	assert.equal(compare({...b, content: "Test 15%"}).length, 2);
+	assert.equal(GuideDiff.compare([a], [b], false, "PVE Skill").length, 2);
+});
+
+test("Enabling PvP on an empty job proposes a first row without rewriting available skills", t => {
+	const root = jobFixture(t);
+	const {jobs} = manager.catalog(root);
+	const paladin = jobs.find(j => j.code === "PLD");
+	const plan = values => manager.plan(root, {create: false, version: manager.catalog(root).version, job: {...paladin, ...values}});
+	const page = plan({pvp: false}).changes.find(item => item.name === "Page/PLD.html");
+	fs.writeFileSync(path.join(root, page.name), page.after);
+	assert.deepEqual(plan({pvp: true}).changes.map(item => item.name), [page.name]);
+	const source = path.join(root, paladin.skills);
+	const data = JSON.parse(fs.readFileSync(source, "utf8"));
+	for (const key of Object.keys(data)) if (key.startsWith("PVP Skill ")) delete data[key];
+	fs.writeFileSync(source, JSON.stringify(data));
+	const {changes, warnings} = plan({pvp: true});
+	const pending = changes.find(item => item.name === paladin.skills);
+	assert.ok(pending);
+	assert.match(warnings.join(" "), /PvP/);
+	const next = JSON.parse(pending.after);
+	assert.ok(SkillData.isSkill(next["PVP Skill 01"]));
+	delete next["PVP Skill 01"];
+	assert.deepEqual(next, data);
+	assert.deepEqual(JSON.parse(fs.readFileSync(source, "utf8")), data);
+});
+
+test("Lodestone preview resolves class, job and role icons without using tooltip text as a path", () => {
+	const jobs = {BTN: {name: "Botanist"}, WHM: {name: "WhiteMage"}, PLD: {name: "Paladin"}};
+	const icons = owners => GuideDiff.ownerIcons(owners, jobs);
+	assert.deepEqual(icons("Botanist"), {job_icon: "BTN"});
+	assert.deepEqual(icons("White Mage"), {job_icon: "WHM"});
+	assert.deepEqual(icons("Gladiator"), {job_icon: "GLA"});
+	assert.deepEqual(icons("Healer, Magical Ranged DPS"), {job_class_01: "Healer", job_class_02: "MagicalRangedDPS"});
+	assert.deepEqual(icons("../Other"), {});
+	assert.deepEqual(icons(undefined), {});
 });
